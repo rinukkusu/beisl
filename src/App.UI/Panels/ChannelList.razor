@@ -56,6 +56,10 @@
             {
                 <button role="menuitem" @onclick="() => Chat.DisconnectAsync(target.Network)">Trennen</button>
             }
+            @if (target.Network.IsConnected)
+            {
+                <button role="menuitem" @onclick="() => OnBrowse.InvokeAsync(target.Network)">Channel-Liste …</button>
+            }
             @if (target.Network.Record.ParentId is null)
             {
                 <button role="menuitem" @onclick="() => OnEditNetwork.InvokeAsync(target.Network)">Bearbeiten …</button>
@@ -96,6 +100,7 @@
     [Parameter] public EventCallback OnAddNetwork { get; set; }
     [Parameter] public EventCallback<ChatNetwork> OnEditNetwork { get; set; }
     [Parameter] public EventCallback<ChatBuffer> OnInfo { get; set; }
+    [Parameter] public EventCallback<ChatNetwork> OnBrowse { get; set; }
     [Parameter] public EventCallback OnPicked { get; set; }
     [Parameter] public EventCallback OnSettings { get; set; }
 

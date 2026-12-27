@@ -82,6 +82,8 @@ public sealed partial class IrcSession
                 if (message.Command == "FAIL" && message[0] == "CHATHISTORY" && FailHistory(message)) break;
                 _emit(new ServerText(message.Last, message.Parameters.Skip(2).FirstOrDefault(Features.IsChannel), message.Command == "FAIL", Reply: true));
                 break;
+            // Tausende Zeilen, nach denen ein anderes Gerät hinter demselben Bouncer gefragt hat.
+            case "321" or "322" or "323" when SharesConnection && !_listTyped: break;
             default: OnNumeric(message); break;
         }
     }

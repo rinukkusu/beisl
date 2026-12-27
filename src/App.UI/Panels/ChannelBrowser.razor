@@ -1,0 +1,93 @@
+@* Alle öffentlichen Channels eines Netzwerks zum Stöbern *@
+@inject IJSRuntime JS
+@using System.Globalization
+<Modal Title="@("Channels in " + Network.Name)" Class="browser" OnClose="OnClose">
+    <div class="tools">
+        <input data-focus type="search" value="@_text" @oninput="e => { _text = (string)e.Value!; return ShowAsync(); }" placeholder="Name oder Thema" aria-label="Filtern" spellcheck="false" />
+        <select aria-label="Sortieren" @onchange="e => { _order = Enum.Parse<ChannelOrder>((string)e.Value!); return ShowAsync(); }">
+            <option value="@ChannelOrder.MostUsers">Meiste Nutzer</option>
+            <option value="@ChannelOrder.FewestUsers">Wenigste Nutzer</option>
+            <option value="@ChannelOrder.NameAscending">Name A–Z</option>
+            <option value="@ChannelOrder.NameDescending">Name Z–A</option>
+        </select>
+        <select aria-label="Mindestgröße" @onchange="e => { _minimum = int.Parse((string)e.Value!, CultureInfo.InvariantCulture); return ShowAsync(); }">
+            <option value="0">Jede Größe</option>
+            @foreach (var size in Sizes) { <option value="@size">ab @size Nutzern</option> }
+        </select>
+    </div>
+    <div class="status">
+        <span role="status">@Status</span>
+        <button disabled="@(Directory.IsLoading || !Network.IsConnected)" @onclick="LoadAsync">Neu laden</button>
+    </div>
+    @if (Directory.Error is { } error && !Directory.IsLoading)
+    {
+        <p class="warning" role="alert">@error</p>
+    }
+    <div class="found" @ref="_list">
+        <Virtualize Items="_found" ItemSize="@(Touch ? 64 : 52)" Context="channel">
+            <div class="entry-row" @key="channel.Name">
+                <div class="about" title="@channel.Topic">
+                    <span class="name">@channel.Name <small>@Number(channel.Users) Nutzer</small></span>
+                    <span class="subject">@channel.Topic</span>
+                </div>
+                <button @onclick="() => OnPick.InvokeAsync(channel.Name)" aria-label="@($"{channel.Name} {(IsJoined(channel) ? "öffnen" : "beitreten")}")">@(IsJoined(channel) ? "Öffnen" : "Beitreten")</button>
+            </div>
+        </Virtualize>
+    </div>
+    <div class="actions"><button @onclick="OnClose">Schließen</button></div>
+</Modal>
+
+@code {
+    private static readonly int[] Sizes = [5, 10, 25, 50, 100, 500];
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+
+    [Parameter, EditorRequired] public ChatNetwork Network { get; set; } = null!;
+    /// <summary>Höhere Zeilen, passend zu .touch .entry-row in app.css.</summary>
+    [Parameter] public bool Touch { get; set; }
+    [Parameter] public EventCallback<string> OnPick { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference _list;
+    private List<ListedChannel> _found = [];
+    private string _text = "";
+    private ChannelOrder _order;
+    private int _minimum;
+
+    private ChannelDirectory Directory => Network.Directory;
+
+    private string Status => Directory switch
+    {
+        { IsLoading: true, Received: 0 } => "Der Server wird gefragt …",
+        { IsLoading: true } d => $"{Number(d.Received)} Channels bisher …",
+        { LoadedAt: null } => Network.IsConnected ? "" : "Keine Verbindung",
+        { LoadedAt: { } at } d => (_found.Count == d.Channels.Count ? $"{Number(d.Channels.Count)} Channels" : $"{Number(_found.Count)} von {Number(d.Channels.Count)} Channels")
+            + $", Stand {at.ToLocalTime().ToString("HH:mm", German)}",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Refresh();
+        if (Directory.LoadedAt is null || Directory.IsLoading) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Network.Session is not { State: ConnectionState.Connected } session) return;
+        var loading = Directory.LoadAsync(session);
+        while (await Task.WhenAny(loading, Task.Delay(250)) != loading) StateHasChanged(); // zeigt, wie weit es ist
+        Refresh();
+    }
+
+    // Nach dem Filtern oder Sortieren wieder von oben.
+    private async Task ShowAsync()
+    {
+        Refresh();
+        await JS.InvokeVoidAsync("shell.toTop", _list);
+    }
+
+    private void Refresh() => _found = ChannelDirectory.Filter(Directory.Channels, _text, _minimum, _order);
+
+    private bool IsJoined(ListedChannel channel) => Network.Session?.FindChannel(channel.Name)?.Joined == true;
+
+    private static string Number(int number) => number.ToString("N0", German);
+}

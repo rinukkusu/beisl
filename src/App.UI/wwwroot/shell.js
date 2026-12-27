@@ -8,6 +8,8 @@ window.shell = {
         dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
     },
 
+    toTop(element) { element.scrollTop = 0; },
+
     touch: () => matchMedia('(pointer: coarse)').matches,
 
     /** Schließt den obersten Dialog oder das offene Menü. */

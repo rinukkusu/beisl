@@ -22,6 +22,7 @@ The Windows packages are not signed, so Windows SmartScreen may complain about t
 - soju: networks, history and read state come from the bouncer
 - ZNC: works too, use `user/network` as the account and add each network on its own. With more than one device set `AutoClearChanBuffer` and `AutoClearQueryBuffer` to `false`, otherwise ZNC only keeps messages while nobody is connected - Beisl skips what it already knows.
 - Info cards for people and channels, with what the server, NickServ and ChanServ know (right click or tap on a nick, click on the channel title)
+- Channel list of a server with filter and sorting, also fine with thousands of channels
 - Replies and reactions, if the server supports them
 - Link previews on click, or automatically (off by default, since the linked servers get to see your IP)
 - Themes: system, light, dark, midnight, Breeze, Nord, Solarized Light

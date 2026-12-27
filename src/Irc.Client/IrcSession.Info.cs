@@ -31,6 +31,13 @@ public sealed record UserInfo(string Nick)
 /// <param name="Modes">Gesetzte Modi ohne Parameter, z. B. "nt".</param>
 public sealed record ChannelInfo(string Name, DateTime? Created, string Modes, string Topic, string? TopicBy, DateTime? TopicAt);
 
+/// <summary>Eine Zeile aus der Channel-Liste des Servers.</summary>
+public sealed record ListedChannel(string Name, int Users, string Topic);
+
+/// <param name="Complete">Falsch, wenn die Liste abgebrochen ist oder verweigert wurde.</param>
+/// <param name="Error">Begründung des Servers.</param>
+public sealed record ChannelList(IReadOnlyList<ListedChannel> Channels, bool Complete, string? Error);
+
 // Auskünfte über Personen und Channels, die nicht im Chat landen
 public sealed partial class IrcSession
 {
@@ -38,10 +45,12 @@ public sealed partial class IrcSession
 
     private sealed record Inquiry(Func<IrcMessage, Step> Match, ChannelWriter<IrcMessage> Lines);
 
-    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(6), Quiet = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(6), Quiet = TimeSpan.FromSeconds(1),
+        ListTimeout = TimeSpan.FromSeconds(20); // große Netze schicken ihre Liste in Schüben
     private readonly List<Inquiry> _inquiries = [];
     private readonly SemaphoreSlim _oneService = new(1); // sonst mischen sich zwei Antworten
     private long _lastSent = long.MinValue / 2;
+    private volatile bool _listTyped;
 
     /// <summary>Hinter einem Bouncer hängen oft mehrere Geräte und bekommen auch Antworten, die sie nicht wollten.</summary>
     public bool SharesConnection => _offered.Keys.Any(c => c.StartsWith("znc.in/") || c.StartsWith("soju.im/"));
@@ -101,6 +110,29 @@ public sealed partial class IrcSession
         finally { _oneService.Release(); }
     }
 
+    /// <summary>Alle öffentlichen Channels. In großen Netzen sind das Tausende.</summary>
+    /// <param name="progress">Bekommt laufend die Zahl der bisher gelesenen Channels.</param>
+    public async Task<ChannelList> GetChannelListAsync(Action<int>? progress = null)
+    {
+        var lines = await InquireAsync(ListStep, ListTimeout, ListTimeout, progress, "LIST");
+        // Geheime Channels nennen manche Server nur "*".
+        var channels = lines.Where(m => m.Command == "322" && Features.IsChannel(m[1]))
+            .Select(m => new ListedChannel(m[1], int.TryParse(m[2], out var users) ? users : 0, m.Parameters.Count > 3 ? m.Last : ""))
+            .DistinctBy(c => Names.Fold(c.Name)).ToList();
+        var last = lines.LastOrDefault();
+        var refused = last is { Command: not ("321" or "322" or "323") };
+        return new(channels, last?.Command == "323", refused ? last!.Last : null);
+    }
+
+    private Step ListStep(IrcMessage m) => m.Command switch
+    {
+        "321" or "322" => Step.Collect,
+        "323" or "416" => Step.Last,
+        // "Bitte später", "unbekannter Befehl" und Ähnliches nennen den Befehl.
+        "263" or "421" or "481" when m[1].Equals("LIST", StringComparison.OrdinalIgnoreCase) => Step.Last,
+        _ => Step.Ignore,
+    };
+
     private Step WhoisStep(IrcMessage m, string nick)
     {
         if (!IsNumeric(m) || !Names.Equals(m[1], nick)) return Step.Ignore;
@@ -128,7 +160,11 @@ public sealed partial class IrcSession
     /// Sammelt die Antwort, bis sie laut <paramref name="match"/> zu Ende ist. Nicht jeder Server schickt ein Ende,
     /// darum reicht nach der ersten Zeile auch kurze Stille.
     /// </summary>
-    private async Task<List<IrcMessage>> InquireAsync(Func<IrcMessage, Step> match, string command, params string[] parameters)
+    private Task<List<IrcMessage>> InquireAsync(Func<IrcMessage, Step> match, string command, params string[] parameters) =>
+        InquireAsync(match, AnswerTimeout, Quiet, null, command, parameters);
+
+    private async Task<List<IrcMessage>> InquireAsync(Func<IrcMessage, Step> match, TimeSpan first, TimeSpan quiet, Action<int>? progress,
+        string command, params string[] parameters)
     {
         var channel = Channel.CreateUnbounded<IrcMessage>();
         var inquiry = new Inquiry(match, channel.Writer);
@@ -137,11 +173,12 @@ public sealed partial class IrcSession
         try
         {
             if (!Send(command, parameters)) return lines;
-            var wait = AnswerTimeout;
+            var wait = first;
             while (await channel.Reader.WaitToReadAsync().AsTask().WaitAsync(wait))
             {
                 while (channel.Reader.TryRead(out var line)) lines.Add(line);
-                wait = Quiet;
+                progress?.Invoke(lines.Count);
+                wait = quiet;
             }
         }
         catch (TimeoutException) { }

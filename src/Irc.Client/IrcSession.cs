@@ -207,7 +207,7 @@ public sealed partial class IrcSession : IAsyncDisposable
         _offered.Clear();
         _batches.Clear();
         _sasl = null;
-        _registered = _joined = _capabilitiesDone = _nickTaken = false;
+        _listTyped = _registered = _joined = _capabilitiesDone = _nickTaken = false;
         _pendingRequests = 0;
         _errorText = null;
         Nick = _options.Nick;
@@ -286,7 +286,12 @@ public sealed partial class IrcSession : IAsyncDisposable
     public bool Send(string command, params string[] parameters) => Send(new IrcMessage(command, parameters));
 
     /// <summary>Rohe Eingabe des Nutzers (/quote).</summary>
-    public bool SendRaw(string line) => IrcMessage.TryParse(line, out var message) && Send(message);
+    public bool SendRaw(string line)
+    {
+        if (!IrcMessage.TryParse(line, out var message)) return false;
+        if (message.Command.Equals("LIST", StringComparison.OrdinalIgnoreCase)) _listTyped = true;
+        return Send(message);
+    }
 
     public bool SendText(string target, string text, TextKind kind = TextKind.Message, string? replyTo = null)
     {

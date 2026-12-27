@@ -124,6 +124,31 @@ public sealed class ChatServiceTests(ErgoServer server)
     }
 
     [Fact]
+    public async Task ChannelList_FindsAndOpensAChannel()
+    {
+        var name = "#" + TestClient.Unique("raum");
+        await using var other = await TestClient.ConnectAsync(Options("anna"), name);
+        other.Session.Send("TOPIC", name, "Alles über \u0002Kaffee\u0002");
+        await other.WaitForAsync<ActivityReceived>(a => a.Kind == ActivityKind.Topic);
+        await using var app = new TestApp();
+        var network = app.Add(Options("max"));
+        await TestApp.UntilAsync(() => network.IsConnected, "Verbindung");
+        var lines = network.Server.Log.Count;
+
+        await network.Directory.LoadAsync(network.Session!);
+        Assert.Null(network.Directory.Error);
+        Assert.Contains(new ListedChannel(name, 1, "Alles über Kaffee"), network.Directory.Channels);
+        Assert.Equal(lines, network.Server.Log.Count);
+
+        app.Chat.OpenChannel(network, name);
+        var buffer = await app.BufferAsync(name);
+        Assert.Same(buffer, app.Chat.Active);
+        app.Chat.Activate(network.Server);
+        app.Chat.OpenChannel(network, name.ToUpperInvariant());
+        Assert.Same(buffer, app.Chat.Active);
+    }
+
+    [Fact]
     public async Task TakenNick_StillNotifiesAndComesBack()
     {
         // Wie nach einem Netzwechsel: Die alte Verbindung hält den Nick noch.

@@ -5,7 +5,7 @@
 @inject IJSRuntime JS
 @{ var active = Chat.Active; var tabs = S.Layout == ChannelListLayout.Tabs; var members = _overlay ? _membersOpen : S.ShowMembers; }
 <div class="app @(tabs ? "with-tabs" : "with-tree") @(_touch ? "touch" : "") @(_drawer ? "drawer-open" : "") @(_membersOpen ? "members-open" : "")" data-theme="@S.Theme" style="--font-size:@(S.FontSize)px">
-    <ChannelList Tabs="tabs" OnAddNetwork="() => _dialog = Dialog.AddNetwork" OnEditNetwork="Edit" OnInfo="b => ShowInfo(b.Network, b.Name, b.Kind == BufferKind.Channel)"
+    <ChannelList Tabs="tabs" OnAddNetwork="() => _dialog = Dialog.AddNetwork" OnEditNetwork="Edit" OnInfo="b => ShowInfo(b.Network, b.Name, b.Kind == BufferKind.Channel)" OnBrowse="Browse"
                  OnPicked="() => _drawer = false" OnSettings="() => _dialog = Dialog.Settings" />
     <main>
         @if (Updates.Step is UpdateStep.Ready or UpdateStep.Available && !_updateHidden)
@@ -62,6 +62,7 @@
                 @if (active.Kind == BufferKind.Server)
                 {
                     <div class="title"><strong>@active.Network.Name</strong><span class="topic" title="@Topic(active)">@Topic(active)</span></div>
+                    <button disabled="@(!active.Network.IsConnected)" @onclick="() => Browse(active.Network)">Channel-Liste</button>
                 }
                 else
                 {
@@ -104,6 +105,9 @@
         case Dialog.EditNetwork: <NetworkDialog Network="_editing" OnClose="CloseDialog" /> break;
         case Dialog.Settings: <SettingsDialog OnClose="CloseDialog" /> break;
         case Dialog.Switch: <QuickSwitcher OnClose="CloseDialog" /> break;
+        case Dialog.Browse:
+            <ChannelBrowser @key="_browsing" Network="_browsing!" Touch="_touch" OnPick="PickChannel" OnClose="CloseDialog" />
+            break;
         case Dialog.Info:
             <InfoDialog @key="_info" Network="_info.Network" Name="@_info.Name" IsChannel="_info.IsChannel" CanMention="active is { Kind: BufferKind.Channel, IsActive: true } && active.Network == _info.Network"
                         OnMention="MentionFromInfo" OnOpen="nick => OpenQuery(_info.Network, nick)" OnClose="CloseDialog" />
@@ -113,13 +117,13 @@
 </div>
 
 @code {
-    private enum Dialog { None, AddNetwork, EditNetwork, Settings, Switch, Search, Info }
+    private enum Dialog { None, AddNetwork, EditNetwork, Settings, Switch, Search, Info, Browse }
     private static readonly TimeSpan RefreshDelay = TimeSpan.FromMilliseconds(40);
 
     private ChatView? _chat;
     private Composer? _composer;
     private Dialog _dialog;
-    private ChatNetwork? _editing;
+    private ChatNetwork? _editing, _browsing;
     private (ChatNetwork Network, string Name, bool IsChannel) _info;
     private ChatBuffer? _lastActive;
     private long? _markerHint;
@@ -254,6 +258,14 @@
     private Task Mention(string nick) => _composer?.InsertAsync(nick + (Chat.Active?.Draft.Length > 0 ? " " : ": ")) ?? Task.CompletedTask;
 
     private void ShowInfo(ChatNetwork network, string name, bool isChannel = false) => (_info, _dialog) = ((network, name, isChannel), Dialog.Info);
+
+    private void Browse(ChatNetwork network) => (_browsing, _dialog, _drawer) = (network, Dialog.Browse, false);
+
+    private void PickChannel(string name)
+    {
+        CloseDialog();
+        Chat.OpenChannel(_browsing!, name);
+    }
 
     private Task MentionFromInfo(string nick)
     {

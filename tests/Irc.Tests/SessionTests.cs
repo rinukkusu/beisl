@@ -235,6 +235,46 @@ public sealed class SessionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ChannelList_IsCollectedInBursts()
+    {
+        await ConnectAsync();
+        var seen = new List<int>();
+        var answer = _session!.GetChannelListAsync(seen.Add);
+        await ExpectAsync("LIST");
+        await SendAsync(":s 321 ich Channel :Users Name\r\n:s 322 ich #a 12 :[+nt] Thema: A\r\n:s 322 ich * 3 :");
+        await Task.Delay(1500); // länger als bei anderen Antworten darf es dauern
+        await SendAsync(":bert!b@h PRIVMSG ich :hallo\r\n:s 322 ich #b 5 :\r\n:s 323 ich :End of /LIST");
+        var list = await answer;
+        Assert.Equal([new("#a", 12, "[+nt] Thema: A"), new("#b", 5, "")], list.Channels);
+        Assert.Equal((true, null), (list.Complete, list.Error));
+        Assert.NotEmpty(seen);
+        Assert.Equal("hallo", WaitFor<TextReceived>().Text);
+    }
+
+    [Fact]
+    public async Task ChannelList_Refused()
+    {
+        await ConnectAsync();
+        var answer = _session!.GetChannelListAsync();
+        await ExpectAsync("LIST");
+        await SendAsync(":s 263 ich LIST :Server load is temporarily too heavy");
+        var list = await answer;
+        Assert.Equal((0, false, "Server load is temporarily too heavy"), (list.Channels.Count, list.Complete, list.Error));
+    }
+
+    [Fact]
+    public async Task ChannelList_OfAnotherDevice_IsDropped()
+    {
+        await ConnectAsync("server-time znc.in/self-message");
+        await SendAsync(":s 321 ich Channel :Users Name\r\n:s 322 ich #a 12 :Thema\r\n:s 323 ich :Ende\r\n:s 305 ich :danach");
+        Assert.Equal("danach", WaitFor<ServerText>(t => !t.Text.Contains("motd")).Text);
+
+        _session!.SendRaw("LIST"); // selbst getippt
+        await SendAsync(":s 322 ich #a 12 :Thema");
+        Assert.Equal("#a 12 Thema", WaitFor<ServerText>().Text);
+    }
+
+    [Fact]
     public async Task Info_EndsWithTheConnection()
     {
         await ConnectAsync();

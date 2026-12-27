@@ -208,6 +208,20 @@ time { color: var(--muted); font-size: 11px; line-height: 21px; text-align: cent
 .modal fieldset { margin: 14px 0; padding: 4px 12px 6px; border: 1px solid var(--line); border-radius: 8px; }
 .modal legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 .modal .note { margin: 4px 0; color: var(--muted); font-size: 12px; }
+.browser { width: min(820px, calc(100vw - 40px)); }
+.browser[open] { display: flex; flex-direction: column; height: min(760px, calc(100dvh - 40px)); }
+.browser .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.browser .tools input:not([type=checkbox]) { flex: 1 1 220px; min-width: 0; }
+.browser .tools select { flex: 0 1 auto; width: auto; }
+.browser .status { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; color: var(--muted); font-size: 13px; }
+.browser .found { flex: 1; min-height: 0; overflow-y: auto; margin-inline: -8px; }
+.entry-row { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 8px; border-radius: 6px; }
+.entry-row:hover { background: color-mix(in srgb, var(--raised) 55%, transparent); }
+.entry-row .about { flex: 1; min-width: 0; line-height: 1.4; }
+.entry-row .about > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-row .name { font-weight: 600; }
+.entry-row small { margin-left: 6px; color: var(--muted); font-weight: 400; }
+.entry-row .subject { color: var(--muted); font-size: 13px; }
 .info h2 { overflow-wrap: anywhere; margin-bottom: 8px; }
 .info .presence { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; }
 .info dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 16px; margin: 0; }
@@ -300,6 +314,7 @@ mark { background: var(--highlight); color: inherit; border-radius: 3px; box-sha
     .channels .more { position: static; opacity: .6; min-width: 40px; background: none; }
     .tree .server .name { font-size: 14px; }
     .member { height: 42px; font-size: 16px; }
+    .entry-row { height: 64px; }
     .menu { font-size: 16px; width: 260px; }
     .menu button { min-height: 44px; }
     .menu.emoji-picker { width: 290px; }

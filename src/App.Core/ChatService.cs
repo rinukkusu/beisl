@@ -220,6 +220,19 @@ public sealed partial class ChatService : IAsyncDisposable
         return buffer;
     }
 
+    /// <summary>Zeigt den Channel und betritt ihn, falls wir noch nicht drin sind.</summary>
+    public void OpenChannel(ChatNetwork network, string name)
+    {
+        lock (_gate)
+        {
+            if (network.Session is not { State: ConnectionState.Connected } session) return;
+            var buffer = GetBuffer(network, name);
+            if (!buffer.IsActive) session.Join(name, buffer.Record.ChannelKey);
+            Active = buffer;
+        }
+        Changed?.Invoke();
+    }
+
     /// <summary>Verlässt den Channel und löscht das Fenster samt Verlauf.</summary>
     public void CloseBuffer(ChatBuffer buffer)
     {

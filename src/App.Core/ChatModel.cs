@@ -47,6 +47,7 @@ public sealed class ChatNetwork
     public string Nick => Session?.Nick ?? Record.Nick;
     public ImmutableList<ChatBuffer> Buffers { get; internal set; } = [];
     public ChatBuffer Server => Buffers[0];
+    public ChannelDirectory Directory { get; } = new();
     internal HashSet<string> Closing { get; } = [];
     internal HighlightMatcher Matcher { get; set; } = new("", []);
 }
