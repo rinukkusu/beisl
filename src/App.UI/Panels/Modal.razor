@@ -1,0 +1,22 @@
+@inject IJSRuntime JS
+<dialog class="modal @Class" @ref="_dialog" @onclose="OnClose" aria-label="@Title">
+    @if (Title is not null)
+    {
+        <h2>@Title</h2>
+    }
+    @ChildContent
+</dialog>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string Class { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    private ElementReference _dialog;
+
+    // showModal hält den Fokus im Dialog und schließt mit Escape.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("shell.showModal", _dialog);
+    }
+}

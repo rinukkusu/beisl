@@ -1,0 +1,85 @@
+# Beisl
+
+A desktop IRC client in the spirit of Konversation, just a bit less dated. Built with .NET 10 and Blazor Hybrid, runs on Windows and Linux. A "Beisl" is the Austrian kind of pub where you meet for a chat.
+
+The UI is German only for now.
+
+## Download
+
+Grab the latest version from the [releases](https://github.com/rinukkusu/beisl/releases/latest):
+
+- Windows: `BeislApp-win-Setup.exe`
+- Linux: `BeislApp.AppImage`, make it executable and run it. Needs `libwebkit2gtk-4.1`, `libnotify`, `libsecret` and FUSE.
+
+The packages are not signed, so Windows SmartScreen may complain about the installer. Updates are downloaded in the background and applied on the next restart - you can turn that off in the settings.
+
+## Features
+
+- TLS (self-signed certificates after checking the fingerprint), SASL PLAIN and SCRAM-SHA-256, automatic reconnect
+- Channel tree or tabs, nick list, highlights (words or `/regex/`), notifications, tray icon on Windows
+- History in SQLite with full text search (`meeting von:anna`), missed messages via `chathistory`
+- soju: networks, history and read state come from the bouncer
+- Replies and reactions, if the server supports them
+- Link previews on click, or automatically (off by default, since the linked servers get to see your IP)
+- Themes: system, light, dark, midnight, Breeze, Nord, Solarized Light
+
+Left out on purpose: DCC, scripting, plugins.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+K | Switch channel |
+| Ctrl+F, Ctrl+Shift+F | Search here, search everywhere |
+| Alt+↑/↓, Alt+1-9 | Next/previous channel, channel by number |
+| Alt+Shift+↓ | Next unread channel |
+| PgUp/PgDn, Ctrl+Home/End | Move through the history |
+| Ctrl+, | Settings |
+
+## Where things are stored
+
+| | Windows | Linux |
+| --- | --- | --- |
+| Data | `%LOCALAPPDATA%\Beisl` | `~/.local/share/Beisl` |
+| Passwords | Credential Manager | Keyring via libsecret |
+
+Start it with `--data <folder>` to get an independent profile.
+
+## Development
+
+```powershell
+dotnet run --project src/App.Host.Windows
+dotnet test
+```
+
+Use `src/App.Host.Linux` on Linux. `Irc.IntegrationTests` needs Docker and starts its own Ergo and soju containers.
+
+- `src/Irc.Protocol`: parsing and formatting messages, SASL, server features
+- `src/Irc.Client`: connection to one server, channels, history
+- `src/Irc.Storage`: SQLite database
+- `src/App.Core`: networks, buffers, highlights, commands, link previews, updates - no UI
+- `src/App.UI`: Razor components, CSS and JavaScript, platform independent
+- `src/App.Host.Windows`: thin WPF host with `BlazorWebView`
+- `src/App.Host.Linux`: thin host with Photino (WebKitGTK)
+
+The UI can be driven via CDP on Windows: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` before starting it.
+
+### How the chat view works
+
+- The DOM never holds more than 450 messages (`ChatWindow`). Scrolling loads 150 at a time and drops them at the other end.
+- Blazor changes the rows, then a `MutationObserver` fixes the scroll position before the next frame.
+- No rows are removed while text is selected (up to about 5,000), otherwise the selection would be lost.
+- Copying several messages gives you the log format `[12:34] <nick> text`.
+- Link previews are loaded in .NET. Addresses in the local network are blocked, even after redirects.
+
+### Releasing
+
+```powershell
+./release.ps1 -Version 0.2.0 -UpdateUrl https://github.com/rinukkusu/beisl -Publish
+```
+
+Builds both packages on Windows and uploads them as a GitHub release, using the login from `gh`. Without `-Publish` everything just ends up in `releases/`. Keep the old files in there, they are needed for small delta updates.
+
+The package id in `release.ps1` must never be `Beisl` - Velopack would delete the chat history when uninstalling.
+
+## License
+
+[MIT](LICENSE)

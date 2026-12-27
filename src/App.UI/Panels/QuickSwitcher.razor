@@ -1,0 +1,56 @@
+@inject ChatService Chat
+<Modal Class="palette" OnClose="OnClose">
+    <input data-focus value="@_text" @oninput="e => Filter((string)e.Value!)" @onkeydown="OnKey" placeholder="Wohin?" aria-label="Channel oder Person" spellcheck="false" />
+    <div class="results" role="listbox">
+        @for (var i = 0; i < _found.Count; i++)
+        {
+            var (buffer, index) = (_found[i], i);
+            <button role="option" aria-selected="@(index == _index ? "true" : "false")" class="@(index == _index ? "selected" : "")" @key="buffer.Id" @onclick="() => OpenAsync(buffer)">
+                <span class="grow">@(buffer.Kind == BufferKind.Server ? buffer.Network.Name : buffer.Name)</span>
+                @if (buffer.Unread > 0)
+                {
+                    <span class="badge @(buffer.Highlights > 0 ? "mention" : "")">@buffer.Unread</span>
+                }
+                <small>@buffer.Network.Name</small>
+            </button>
+        }
+        @if (_found.Count == 0)
+        {
+            <p class="note">Nichts gefunden.</p>
+        }
+    </div>
+</Modal>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+    private string _text = "";
+    private int _index;
+    private List<ChatBuffer> _found = [];
+
+    protected override void OnInitialized() => Filter("");
+
+    private void Filter(string text)
+    {
+        (_text, _index) = (text, 0);
+        var needle = text.Trim().TrimStart('#', '@');
+        _found = [.. Chat.AllBuffers.Where(b => b != Chat.Active && Name(b).Contains(needle, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(b => needle.Length > 0 && Name(b).StartsWith(needle, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(b => b.Highlights).ThenByDescending(b => b.Unread > 0).ThenBy(b => b.Kind == BufferKind.Server).Take(12)];
+    }
+
+    private static string Name(ChatBuffer buffer) => buffer.Kind == BufferKind.Server ? buffer.Network.Name : buffer.Name.TrimStart('#');
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (_found.Count == 0) return;
+        if (e.Key == "ArrowDown") _index = (_index + 1) % _found.Count;
+        else if (e.Key == "ArrowUp") _index = (_index + _found.Count - 1) % _found.Count;
+        else if (e.Key == "Enter") await OpenAsync(_found[_index]);
+    }
+
+    private async Task OpenAsync(ChatBuffer buffer)
+    {
+        Chat.Activate(buffer);
+        await OnClose.InvokeAsync();
+    }
+}

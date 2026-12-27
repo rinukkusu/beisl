@@ -1,0 +1,72 @@
+@inject ChatService Chat
+<Modal Class="palette search" OnClose="OnClose">
+    <input data-focus value="@_text" @oninput="e => SearchAsync((string)e.Value!)" @onkeydown="OnKey" placeholder="Suchen, z. B. treffen von:anna" aria-label="Suche" spellcheck="false" />
+    @if (Buffer is { Kind: not BufferKind.Server })
+    {
+        <label class="check"><input type="checkbox" checked="@_everywhere" @onchange="e => { _everywhere = (bool)e.Value!; return SearchAsync(_text); }" /> In allen Channels suchen</label>
+    }
+    <div class="results">
+        @foreach (var result in _results)
+        {
+            <button @key="result.Message.Id" @onclick="() => OnOpen.InvokeAsync(result)">
+                <small>@result.Buffer.Name · @result.Message.Time.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</small>
+                <span><b class="nick" style="--h:@MessageRow.NickHue(result.Message.Nick)">@result.Message.Nick</b> @Marked(PlainText.Strip(result.Message.Text))</span>
+            </button>
+        }
+        @if (_done && _results.Count == 0)
+        {
+            <p class="note">Nichts gefunden.</p>
+        }
+        else if (_results.Count == 100)
+        {
+            <p class="note">Es werden die neuesten 100 Treffer gezeigt.</p>
+        }
+    </div>
+</Modal>
+
+@code {
+    [Parameter] public ChatBuffer? Buffer { get; set; }
+    [Parameter] public bool Everywhere { get; set; }
+    [Parameter] public EventCallback<SearchResult> OnOpen { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private IReadOnlyList<SearchResult> _results = [];
+    private SearchQuery _query = new("", null);
+    private string _text = "";
+    private bool _everywhere, _done;
+    private int _version;
+
+    protected override void OnInitialized() => _everywhere = Everywhere || Buffer is null or { Kind: BufferKind.Server };
+
+    private async Task SearchAsync(string text)
+    {
+        _text = text;
+        var version = ++_version;
+        await Task.Delay(150); // nicht bei jedem Buchstaben
+        if (version != _version) return;
+        var query = SearchQuery.Parse(text);
+        var results = await Chat.SearchAsync(query, _everywhere ? null : Buffer);
+        if (version != _version) return;
+        (_query, _results, _done) = (query, results, text.Trim().Length > 0);
+    }
+
+    private Task OnKey(KeyboardEventArgs e) => e.Key == "Enter" && _results.Count > 0 ? OnOpen.InvokeAsync(_results[0]) : Task.CompletedTask;
+
+    private RenderFragment Marked(string text) => builder =>
+    {
+        var words = _query.Words.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var position = 0;
+        while (position < text.Length)
+        {
+            var next = words.Select(w => (Index: text.IndexOf(w, position, StringComparison.CurrentCultureIgnoreCase), w.Length))
+                .Where(m => m.Index >= 0).OrderBy(m => m.Index).ThenByDescending(m => m.Length).FirstOrDefault((-1, 0));
+            if (next.Item1 < 0) break;
+            builder.AddContent(0, text[position..next.Item1]);
+            builder.OpenElement(1, "mark");
+            builder.AddContent(2, text.Substring(next.Item1, Math.Min(next.Item2, text.Length - next.Item1)));
+            builder.CloseElement();
+            position = next.Item1 + next.Item2;
+        }
+        if (position < text.Length) builder.AddContent(3, text[position..]);
+    };
+}

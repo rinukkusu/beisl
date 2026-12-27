@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <RootNamespace>App.Host.Windows</RootNamespace>
+    <AssemblyName>Beisl</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Nur für das Symbol im Infobereich; WPF bleibt Standard. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Resource Include="app.ico" />
+    <!-- Velopack muss vor WPF laufen, darum ein eigenes Main. -->
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+    <ProjectReference Include="..\App.Core\App.Core.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="10.0.130" />
+    <ProjectReference Include="..\App.UI\App.UI.csproj" />
+  </ItemGroup>
+</Project>

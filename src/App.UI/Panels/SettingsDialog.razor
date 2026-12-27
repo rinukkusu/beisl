@@ -1,0 +1,124 @@
+@inject ChatService Chat
+@inject Updater Updates
+@inject IDesktop Desktop
+@implements IDisposable
+<Modal Title="Einstellungen" OnClose="OnClose">
+    <section>
+        <h3>Darstellung</h3>
+        <label>Theme
+            <select value="@S.Theme" @onchange="e => Set(S with { Theme = (string)e.Value! })">
+                @foreach (var (id, name) in Themes)
+                {
+                    <option value="@id">@name</option>
+                }
+            </select>
+        </label>
+        <label>Channel-Liste
+            <select value="@S.Layout" @onchange="e => Set(S with { Layout = Enum.Parse<ChannelListLayout>((string)e.Value!) })">
+                <option value="@ChannelListLayout.Tree">Baum links</option>
+                <option value="@ChannelListLayout.Tabs">Tabs oben</option>
+            </select>
+        </label>
+        <label>Nachrichten
+            <select value="@(S.Compact ? "1" : "0")" @onchange="@(e => Set(S with { Compact = (string)e.Value! == "1" }))">
+                <option value="0">Gruppiert</option>
+                <option value="1">Kompakt</option>
+            </select>
+        </label>
+        <label>Schriftgröße
+            <input type="number" min="11" max="22" class="short" value="@S.FontSize"
+                   @onchange="e => { if (int.TryParse((string)e.Value!, out var size)) Set(S with { FontSize = Math.Clamp(size, 11, 22) }); }" />
+        </label>
+        <label class="check"><input type="checkbox" checked="@S.ShowMembers" @onchange="e => Set(S with { ShowMembers = (bool)e.Value! })" /> Nickliste anzeigen</label>
+    </section>
+    <section>
+        <h3>Hervorhebungen</h3>
+        <label class="stacked">Zusätzlich zu deinem Nick, ein Eintrag pro Zeile
+            <textarea rows="4" spellcheck="false" placeholder="@("projektname\n/release \\d+/")" @onchange="SetWords">@string.Join('\n', S.HighlightWords)</textarea>
+        </label>
+        <p class="note">Zwischen Schrägstrichen steht ein regulärer Ausdruck.</p>
+        @if (_invalid.Count > 0)
+        {
+            <p class="warning" role="alert">Ungültig und ohne Wirkung: @string.Join(", ", _invalid)</p>
+        }
+    </section>
+    <section>
+        <h3>Benachrichtigungen</h3>
+        <label>Melden
+            <select value="@S.Notify" @onchange="e => Set(S with { Notify = Enum.Parse<NotifyMode>((string)e.Value!) })">
+                <option value="@NotifyMode.MentionsAndPrivate">Hervorhebungen und private Nachrichten</option>
+                <option value="@NotifyMode.Everything">Alles</option>
+                <option value="@NotifyMode.Nothing">Nichts</option>
+            </select>
+        </label>
+        @if (Desktop.HasTray)
+        {
+            <label class="check"><input type="checkbox" checked="@S.CloseToTray" @onchange="e => Set(S with { CloseToTray = (bool)e.Value! })" /> Beim Schließen im Infobereich weiterlaufen</label>
+        }
+    </section>
+    <section>
+        <h3>Linkvorschauen</h3>
+        <label class="check"><input type="checkbox" checked="@S.LinkPreviews" @onchange="e => Set(S with { LinkPreviews = (bool)e.Value! })" /> Vorschauen automatisch laden</label>
+        <p class="note">Die verlinkten Server sehen dabei deine IP-Adresse. Ohne Automatik lädst du sie einzeln über „Vorschau“ an der Nachricht.</p>
+    </section>
+    <section class="updates">
+        <h3>Updates</h3>
+        @if (Updates.IsAvailable)
+        {
+            <label class="check"><input type="checkbox" checked="@S.AutoUpdate" @onchange="e => Set(S with { AutoUpdate = (bool)e.Value! })" /> Automatisch suchen und herunterladen</label>
+            <div class="update-state">
+                <span role="status">@UpdateText</span>
+                @if (Updates.Step == UpdateStep.Ready)
+                {
+                    <button @onclick="Restart">Neu starten</button>
+                }
+                else
+                {
+                    <button disabled="@(Updates.Step is UpdateStep.Checking or UpdateStep.Downloading)" @onclick="Updates.CheckAsync">Jetzt suchen</button>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="note">Version @Updater.Version, ohne automatische Updates.</p>
+        }
+    </section>
+    <div class="actions"><button class="primary" @onclick="OnClose">Fertig</button></div>
+</Modal>
+
+@code {
+    private static readonly (string, string)[] Themes =
+        [("system", "Wie das System"), ("light", "Hell"), ("dark", "Dunkel"), ("midnight", "Mitternacht"), ("breeze", "Breeze (KDE, wie das System)"), ("nord", "Nord"), ("solarized", "Solarized Hell")];
+
+    [Parameter] public EventCallback OnClose { get; set; }
+    private List<string> _invalid = [];
+    private AppSettings S => Chat.Settings;
+    private string UpdateText => $"Version {Updater.Version}. " + Updates.Step switch
+    {
+        UpdateStep.Checking => "Sucht …",
+        UpdateStep.Downloading => $"Lädt {Updates.NewVersion} …",
+        UpdateStep.Ready => $"{Updates.NewVersion} ist bereit.",
+        UpdateStep.UpToDate => "Das ist die neueste.",
+        UpdateStep.Failed => "Die Suche hat nicht geklappt.",
+        _ => "",
+    };
+
+    protected override void OnInitialized() => Updates.Changed += Refresh;
+    public void Dispose() => Updates.Changed -= Refresh;
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    private void Restart()
+    {
+        Updates.ApplyAfterExit();
+        Desktop.Quit();
+    }
+
+    private void Set(AppSettings settings) => Chat.UpdateSettings(settings);
+
+    private void SetWords(ChangeEventArgs e)
+    {
+        var words = ((string)e.Value!).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
+        _invalid = [.. words.Where(w => !HighlightMatcher.IsValid(w))];
+        Set(S with { HighlightWords = words });
+    }
+}

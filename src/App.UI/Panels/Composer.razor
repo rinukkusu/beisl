@@ -1,0 +1,135 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject ChatService Chat
+<div class="composer">
+    @if (_reply is not null)
+    {
+        <div class="hint reply">
+            <span>Antwort an <b>@_reply.Nick</b>: @PlainText.Strip(_reply.Text)</span>
+            <button class="icon" aria-label="Antwort abbrechen" title="Abbrechen (Esc)" @onclick="CancelReply"><Icon Name="close" /></button>
+        </div>
+    }
+    @if (_error is not null)
+    {
+        <div class="hint error" role="alert">@_error</div>
+    }
+    @if (_confirm is not null)
+    {
+        <div class="hint" role="alert">
+            @_confirmLines Zeilen einzeln senden?
+            <button @onclick="() => SendAsync(_confirm!)">Senden</button>
+            <button @onclick="() => _confirm = null">Abbrechen</button>
+        </div>
+    }
+    <textarea @ref="_input" rows="1" maxlength="20000" placeholder="@Placeholder" aria-label="@Placeholder" spellcheck="true"
+              @oninput="e => Buffer.Draft = e.Value as string ?? string.Empty"></textarea>
+</div>
+
+@code {
+    private const int MaxLinesWithoutQuestion = 4;
+
+    [Parameter, EditorRequired] public ChatBuffer Buffer { get; set; } = null!;
+    [Parameter] public EventCallback OnSent { get; set; }
+
+    private ElementReference _input;
+    private DotNetObjectReference<Composer>? _self;
+    private IJSObjectReference? _module, _view;
+    private ChatBuffer? _shown;
+    private string? _error, _confirm;
+    private int _confirmLines, _historyIndex = -1;
+    private ChatMessage? _reply;
+
+    private string Placeholder => Buffer.Kind == BufferKind.Server ? "Befehl, z. B. /join #channel" : "Nachricht an " + Buffer.Name;
+
+    protected override void OnParametersSet()
+    {
+        if (_shown == Buffer) return;
+        (_error, _confirm, _reply, _historyIndex) = (null, null, null, -1);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _self = DotNetObjectReference.Create(this);
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/App.UI/composer.js");
+            _view = await _module.InvokeAsync<IJSObjectReference>("attach", _input, _self);
+        }
+        if (_view is null || _shown == Buffer) return;
+        _shown = Buffer;
+        await _view.InvokeVoidAsync("set", Buffer.Draft, true);
+    }
+
+    public async Task InsertAsync(string text)
+    {
+        if (_view is not null) await _view.InvokeVoidAsync("insert", text);
+    }
+
+    [JSInvokable]
+    public async Task SubmitAsync(string text)
+    {
+        var lines = text.Split('\n').Count(l => l.Trim().Length > 0);
+        if (lines > MaxLinesWithoutQuestion)
+        {
+            (_error, _confirm, _confirmLines) = (null, text, lines);
+            StateHasChanged();
+            return;
+        }
+        await SendAsync(text);
+    }
+
+    private async Task SendAsync(string text)
+    {
+        _confirm = null;
+        _historyIndex = -1;
+        var buffer = Buffer;
+        _error = Chat.Submit(buffer, text, _reply?.MsgId);
+        if (_error is null)
+        {
+            _reply = null;
+            buffer.Draft = "";
+            // Befehle wie /join wechseln das Fenster; dort gilt der eigene Entwurf.
+            if (_view is not null && Chat.Active == buffer) await _view.InvokeVoidAsync("set", "", true);
+            await OnSent.InvokeAsync();
+        }
+        StateHasChanged();
+    }
+
+    public async Task ReplyAsync(ChatMessage message)
+    {
+        _reply = message;
+        StateHasChanged();
+        await InsertAsync("");
+    }
+
+    [JSInvokable]
+    public void CancelReply()
+    {
+        _reply = null;
+        StateHasChanged();
+    }
+
+    [JSInvokable] public IReadOnlyList<string> Complete(string word, bool atLineStart) => Chat.Complete(Buffer, word, atLineStart);
+
+    /// <summary>Frühere Eingaben mit den Pfeiltasten; null lässt den Text, wie er ist.</summary>
+    [JSInvokable]
+    public string? History(int direction)
+    {
+        var history = Buffer.InputHistory;
+        var index = _historyIndex + direction;
+        if (index >= history.Count || index < -1) return null;
+        _historyIndex = index;
+        return Buffer.Draft = index < 0 ? "" : history[^(index + 1)];
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_view is not null) await _view.DisposeAsync();
+            if (_module is not null) await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        _self?.Dispose();
+    }
+}

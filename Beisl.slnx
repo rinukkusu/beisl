@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Irc.Protocol/Irc.Protocol.csproj" />
+    <Project Path="src/Irc.Client/Irc.Client.csproj" />
+    <Project Path="src/Irc.Storage/Irc.Storage.csproj" />
+    <Project Path="src/App.Core/App.Core.csproj" />
+    <Project Path="src/App.UI/App.UI.csproj" />
+    <Project Path="src/App.Host.Windows/App.Host.Windows.csproj" />
+    <Project Path="src/App.Host.Linux/App.Host.Linux.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Irc.Tests/Irc.Tests.csproj" />
+    <Project Path="tests/Irc.IntegrationTests/Irc.IntegrationTests.csproj" />
+    <Project Path="tests/App.Core.Tests/App.Core.Tests.csproj" />
+    <Project Path="tests/App.UI.Tests/App.UI.Tests.csproj" />
+  </Folder>
+</Solution>

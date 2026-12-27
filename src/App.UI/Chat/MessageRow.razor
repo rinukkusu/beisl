@@ -1,0 +1,159 @@
+@using System.Globalization
+<div class="row @Css" data-i="@Index" data-id="@Message.Id" data-reply="@(Message is { IsText: true, MsgId: not null } ? 1 : 0)" data-prefix="@Prefix">
+    @if (StartsDay)
+    {
+        <div class="divider day"><span>@Local.ToString("dddd, d. MMMM yyyy", German)</span></div>
+    }
+    @if (Unread)
+    {
+        <div class="divider unread"><span>Neu</span></div>
+    }
+    @if (Message.ReplyTo is { } replyTo)
+    {
+        <button class="reply-quote" @onclick="() => Owner.JumpToMsgIdAsync(replyTo)">
+            ↱ @if (Message.ReplyText is { } quoted)
+            {
+                <b style="--h:@NickHue(Message.ReplyNick!)">@Message.ReplyNick</b> <span>@PlainText.Strip(quoted)</span>
+            }
+            else
+            {
+                <span>Antwort auf eine ältere Nachricht</span>
+            }
+        </button>
+    }
+    <div class="body">
+        <time title="@Local.ToString("G", German)">@Local.ToString("HH:mm")</time>
+        @if (Message.Nick.Length > 0)
+        {
+            <span class="nick" style="--h:@NickHue(Message.Nick)">@Message.Nick</span>
+        }
+        <span class="text">@Content</span>
+    </div>
+    @if (Message.Reactions.Count > 0)
+    {
+        <div class="reactions">
+            @foreach (var reaction in Message.Reactions)
+            {
+                var mine = reaction.Nicks.Contains(Owner.OwnNick, StringComparer.OrdinalIgnoreCase);
+                <button class="@(mine ? "mine" : "")" aria-pressed="@(mine ? "true" : "false")" title="@string.Join(", ", reaction.Nicks)"
+                        @key="reaction.Emoji" @onclick="() => Owner.ReactAsync(Message, reaction.Emoji)">@reaction.Emoji <span>@reaction.Nicks.Count</span></button>
+            }
+        </div>
+    }
+    @if (Preview is not null)
+    {
+        <a class="preview" href="@Preview.Url" target="_blank" rel="noreferrer">
+            @if (Preview.Image is not null)
+            {
+                <img src="@Preview.Image" alt="" />
+            }
+            @if (Preview.Title is not null)
+            {
+                <span class="about"><small>@Preview.Site</small><strong>@Preview.Title</strong><span>@Preview.Description</span></span>
+            }
+        </a>
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+
+    [Parameter, EditorRequired] public ChatMessage Message { get; set; } = null!;
+    [Parameter] public int Index { get; set; }
+    [Parameter] public bool StartsGroup { get; set; }
+    [Parameter] public bool StartsDay { get; set; }
+    [Parameter] public bool Unread { get; set; }
+    [Parameter] public LinkPreview? Preview { get; set; }
+    [CascadingParameter] public ChatView Owner { get; set; } = null!;
+
+    private (ChatMessage Message, int, bool, bool, bool, LinkPreview?) _rendered;
+    private DateTime Local => Message.Time.ToLocalTime();
+
+    // Beim Nachladen ändern sich die meisten Zeilen nicht.
+    protected override bool ShouldRender()
+    {
+        var current = (Message, Index, StartsGroup, StartsDay, Unread, Preview);
+        // Nach jedem Nachladen sind es neue Objekte mit meist gleichem Inhalt.
+        if (current with { Message = _rendered.Message } == _rendered && Message.SameAs(_rendered.Message)) return false;
+        _rendered = current;
+        return true;
+    }
+
+    protected override void OnInitialized() => _rendered = (Message, Index, StartsGroup, StartsDay, Unread, Preview);
+
+    private string Css =>
+        Message.Kind.ToString().ToLowerInvariant()
+        + (Message.IsEvent ? " event" : "")
+        + (StartsGroup ? " first" : "")
+        + (Message.Highlight ? " highlight" : "");
+
+    // Vorspann beim Kopieren mehrerer Nachrichten, im üblichen IRC-Logformat.
+    private string Prefix
+    {
+        get
+        {
+            var time = $"[{Local:HH:mm}] ";
+            return Message.Kind switch
+            {
+                MessageKind.Message => $"{time}<{Message.Nick}> ",
+                MessageKind.Notice => $"{time}-{Message.Nick}- ",
+                _ when Message.Nick.Length == 0 => $"{time}* ",
+                _ => $"{time}* {Message.Nick} ",
+            };
+        }
+    }
+
+    private RenderFragment Content => builder =>
+    {
+        // Viele Server stellen der Begründung "Quit:" voran, auch einer leeren.
+        var given = (Message is { Kind: MessageKind.Quit, Text: var t } && t.StartsWith("Quit:", StringComparison.Ordinal) ? t[5..] : Message.Text).Trim();
+        var reason = given.Length > 0 ? $" ({given})" : "";
+        switch (Message.Kind)
+        {
+            case MessageKind.Join: builder.AddContent(0, "ist beigetreten"); return;
+            case MessageKind.Part: builder.AddContent(0, "hat den Channel verlassen" + reason); return;
+            case MessageKind.Quit: builder.AddContent(0, "hat die Verbindung getrennt" + reason); return;
+            case MessageKind.Nick: builder.AddContent(0, "heißt jetzt " + Message.Text); return;
+            case MessageKind.Mode: builder.AddContent(0, "setzt den Modus " + Message.Text); return;
+            case MessageKind.Topic: builder.AddContent(0, "ändert das Thema: "); break;
+        }
+        foreach (var span in IrcFormat.Parse(Message.Text))
+        {
+            if (span is { Style: TextStyle.None, Color: null, Url: null })
+            {
+                builder.AddContent(1, span.Text);
+                continue;
+            }
+            builder.OpenElement(2, span.Url is null ? "span" : "a");
+            builder.AddAttribute(3, "class", SpanCss(span));
+            if (span.Url is not null)
+            {
+                builder.AddAttribute(4, "href", span.Url);
+                builder.AddAttribute(5, "target", "_blank");
+                builder.AddAttribute(6, "rel", "noreferrer");
+            }
+            builder.AddContent(7, span.Text);
+            builder.CloseElement();
+        }
+    };
+
+    private static string SpanCss(TextSpan span)
+    {
+        var css = new List<string>();
+        if (span.Style.HasFlag(TextStyle.Bold)) css.Add("b");
+        if (span.Style.HasFlag(TextStyle.Italic)) css.Add("i");
+        if (span.Style.HasFlag(TextStyle.Underline)) css.Add("u");
+        if (span.Style.HasFlag(TextStyle.Strike)) css.Add("s");
+        if (span.Style.HasFlag(TextStyle.Mono)) css.Add("m");
+        if (span.Color is { } color) css.Add($"c{color}");
+        return string.Join(' ', css);
+    }
+
+    // string.GetHashCode ist pro Programmstart anders, die Farbe soll aber gleich bleiben.
+    internal static int NickHue(string nick)
+    {
+        var hash = 2166136261u;
+        foreach (var c in nick.ToLowerInvariant()) hash = unchecked((hash ^ c) * 16777619u);
+        return (int)(hash % 360);
+    }
+}

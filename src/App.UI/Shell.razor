@@ -1,0 +1,200 @@
+@implements IDisposable
+@inject ChatService Chat
+@inject IDesktop Desktop
+@inject Updater Updates
+@inject IJSRuntime JS
+@{ var active = Chat.Active; var tabs = S.Layout == ChannelListLayout.Tabs; }
+<div class="app @(tabs ? "with-tabs" : "with-tree")" data-theme="@S.Theme" style="--font-size:@(S.FontSize)px">
+    <ChannelList Tabs="tabs" OnAddNetwork="() => _dialog = Dialog.AddNetwork" OnEditNetwork="Edit" />
+    <main>
+        @if (Updates.Step == UpdateStep.Ready && !_updateHidden)
+        {
+            <div class="bar update-bar" role="status">
+                <div>Version @Updates.NewVersion ist bereit.</div>
+                <button @onclick="() => { Updates.ApplyAfterExit(); Desktop.Quit(); }">Neu starten</button>
+                <button class="icon" aria-label="Später" title="Später (beim nächsten Start)" @onclick="() => _updateHidden = true"><Icon Name="close" /></button>
+            </div>
+        }
+        @if (active is null)
+        {
+            <div class="empty">
+                @if (Chat.Networks.IsEmpty)
+                {
+                    <h1>Willkommen</h1>
+                    <p>Füge ein Netzwerk hinzu, um loszulegen.</p>
+                    <button class="primary" @onclick="() => _dialog = Dialog.AddNetwork">Netzwerk hinzufügen</button>
+                }
+                else
+                {
+                    <p>Wähle links einen Channel.</p>
+                }
+            </div>
+        }
+        else
+        {
+            <header>
+                <strong>@(active.Kind == BufferKind.Server ? active.Network.Name : active.Name)</strong>
+                <span class="topic" title="@Topic(active)">@Topic(active)</span>
+                @if (active.Kind == BufferKind.Channel)
+                {
+                    <button class="icon" aria-pressed="@S.ShowMembers" title="Nickliste" @onclick="() => Chat.UpdateSettings(S with { ShowMembers = !S.ShowMembers })"><Icon Name="members" /></button>
+                }
+                <button class="icon" title="Suchen (Strg+F)" @onclick="() => _dialog = Dialog.Search"><Icon Name="search" /></button>
+                <button class="icon" title="Einstellungen (Strg+,)" @onclick="() => _dialog = Dialog.Settings"><Icon Name="settings" /></button>
+            </header>
+            <ConnectionBar Network="active.Network" />
+            @if (active.MarkerId is { } marker && _markerHint == marker && active.MarkerCount > 15)
+            {
+                <div class="bar unread-bar">
+                    <button @onclick="() => _chat!.JumpToMessageAsync(marker)">↑ Zu den @active.MarkerCount ungelesenen Nachrichten</button>
+                    <button class="icon" aria-label="Ausblenden" @onclick="() => _markerHint = null"><Icon Name="close" /></button>
+                </div>
+            }
+            <ChatView @ref="_chat" Log="active.Log" Compact="S.Compact" UnreadId="active.MarkerId" OnNickClick="Mention"
+                      OwnNick="@active.Network.Nick" CanReply="active.Kind != BufferKind.Server && active.IsActive && active.Network.Session?.CanReply == true"
+                      AutoPreviews="S.LinkPreviews" FindMessage="id => Chat.FindMessageAsync(active, id)"
+                      OnReply="message => _composer!.ReplyAsync(message)" OnReact="r => Chat.React(active, r.Message, r.Emoji)" />
+            <Composer @ref="_composer" Buffer="active" OnSent="() => _chat!.JumpToEndAsync()" />
+        }
+    </main>
+    @if (active is { Kind: BufferKind.Channel } && S.ShowMembers)
+    {
+        <MemberList Buffer="active" OnOpen="nick => Chat.Activate(Chat.OpenQuery(active.Network, nick))" />
+    }
+    @* innerhalb von .app, damit die Farben des Themes gelten *@
+    @switch (_dialog)
+    {
+        case Dialog.AddNetwork: <NetworkDialog OnClose="CloseDialog" /> break;
+        case Dialog.EditNetwork: <NetworkDialog Network="_editing" OnClose="CloseDialog" /> break;
+        case Dialog.Settings: <SettingsDialog OnClose="CloseDialog" /> break;
+        case Dialog.Switch: <QuickSwitcher OnClose="CloseDialog" /> break;
+        case Dialog.Search: <SearchDialog Buffer="Chat.Active" Everywhere="_searchAll" OnOpen="OpenResult" OnClose="CloseDialog" /> break;
+    }
+</div>
+
+@code {
+    private enum Dialog { None, AddNetwork, EditNetwork, Settings, Switch, Search }
+    private static readonly TimeSpan RefreshDelay = TimeSpan.FromMilliseconds(40);
+
+    private ChatView? _chat;
+    private Composer? _composer;
+    private Dialog _dialog;
+    private ChatNetwork? _editing;
+    private ChatBuffer? _lastActive;
+    private long? _markerHint;
+    private DotNetObjectReference<Shell>? _self;
+    private int _refreshQueued;
+    private bool _searchAll, _updateHidden;
+    private SearchResult? _jumpTo;
+
+    private AppSettings S => Chat.Settings;
+
+    protected override void OnInitialized()
+    {
+        Chat.Changed += OnChatChanged;
+        Updates.Changed += OnUpdateChanged;
+        Chat.NotificationRequested += Desktop.Notify;
+        Desktop.WindowActiveChanged += OnWindowActiveChanged;
+        Desktop.NotificationClicked += OnNotificationClicked;
+        Chat.SetWindowActive(Desktop.IsWindowActive);
+        Chat.Activate(Chat.AllBuffers.FirstOrDefault(b => b.Kind == BufferKind.Channel) ?? Chat.AllBuffers.FirstOrDefault());
+        Chat.Start();
+        Updates.Start(() => S.AutoUpdate);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_jumpTo is { } result && result.Buffer == Chat.Active && _chat is not null)
+        {
+            _jumpTo = null;
+            await _chat.JumpToMessageAsync(result.Message.Id);
+        }
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("shell.start", _self);
+    }
+
+    protected override bool ShouldRender()
+    {
+        // Viel verpasst: Hinweis nach oben anbieten.
+        if (Chat.Active != _lastActive)
+        {
+            _lastActive = Chat.Active;
+            _markerHint = Chat.Active?.MarkerId;
+        }
+        return true;
+    }
+
+    private void OnChatChanged()
+    {
+        if (Interlocked.Exchange(ref _refreshQueued, 1) == 1) return;
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Delay(RefreshDelay);
+            Interlocked.Exchange(ref _refreshQueued, 0);
+            Desktop.SetBadge(Chat.AllBuffers.Where(b => b.Notify != NotifyLevel.Mute).Sum(b => b.Kind == BufferKind.Query ? b.Unread : b.Highlights));
+            StateHasChanged();
+        });
+    }
+
+    private void OnUpdateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    [JSInvokable] public void OpenLink(string url) => Platform.OpenLink(url);
+
+    private void OnWindowActiveChanged() => Chat.SetWindowActive(Desktop.IsWindowActive);
+
+    private void OnNotificationClicked(long bufferId) => _ = InvokeAsync(() => Chat.Activate(Chat.FindBuffer(bufferId) ?? Chat.Active));
+
+    [JSInvokable] public void SetDark(bool dark) => Desktop.SetDarkTitleBar(dark);
+
+    [JSInvokable]
+    public void Shortcut(string name, int number)
+    {
+        var buffers = Chat.AllBuffers.ToList();
+        var index = Chat.Active is { } active ? buffers.IndexOf(active) : -1;
+        switch (name)
+        {
+            case "settings": _dialog = Dialog.Settings; break;
+            case "switch": _dialog = Dialog.Switch; break;
+            case "search" or "search-all": (_searchAll, _dialog) = (name == "search-all", Dialog.Search); break;
+            case "next" or "previous" when buffers.Count > 0:
+                Chat.Activate(buffers[(index + (name == "next" ? 1 : -1) + buffers.Count) % buffers.Count]);
+                break;
+            case "next-unread":
+                var unread = buffers.Skip(index + 1).Concat(buffers.Take(index + 1)).Where(b => b.Unread > 0 && b.Notify != NotifyLevel.Mute).ToList();
+                if ((unread.Find(b => b.Highlights > 0) ?? unread.FirstOrDefault()) is { } target) Chat.Activate(target);
+                break;
+            case "number" when buffers.Where(b => b.Kind != BufferKind.Server).ElementAtOrDefault(number - 1) is { } chosen: Chat.Activate(chosen); break;
+        }
+        StateHasChanged();
+    }
+
+    private static string Topic(ChatBuffer buffer) => buffer.Kind switch
+    {
+        BufferKind.Channel => PlainText.Strip(buffer.Channel?.Topic ?? ""),
+        BufferKind.Query => "Privates Gespräch",
+        _ => $"{buffer.Network.Record.Host} · {buffer.Network.Nick}",
+    };
+
+    private Task Mention(string nick) => _composer?.InsertAsync(nick + (Chat.Active?.Draft.Length > 0 ? " " : ": ")) ?? Task.CompletedTask;
+
+    private void Edit(ChatNetwork network) => (_editing, _dialog) = (network, Dialog.EditNetwork);
+
+    private void OpenResult(SearchResult result)
+    {
+        (_jumpTo, _dialog) = (result, Dialog.None);
+        Chat.Activate(result.Buffer);
+    }
+
+    private void CloseDialog() => _dialog = Dialog.None;
+
+    public void Dispose()
+    {
+        Chat.Changed -= OnChatChanged;
+        Updates.Changed -= OnUpdateChanged;
+        Chat.NotificationRequested -= Desktop.Notify;
+        Desktop.WindowActiveChanged -= OnWindowActiveChanged;
+        Desktop.NotificationClicked -= OnNotificationClicked;
+        _self?.Dispose();
+    }
+}

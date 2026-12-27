@@ -1,0 +1,31 @@
+@inject ChatService Chat
+@if (Network.State is { State: ConnectionState.Failed, UntrustedFingerprint: { Length: > 0 } print } failed)
+{
+    <div class="bar warning" role="alert">
+        <div>@failed.Detail. Vertraue ihm nur, wenn der Fingerabdruck stimmt:<br /><code>@Format(print)</code></div>
+        <button @onclick="() => Chat.TrustCertificate(Network, print)">Vertrauen und verbinden</button>
+    </div>
+}
+else if (Network.State.State is ConnectionState.Failed or ConnectionState.Disconnected)
+{
+    <div class="bar warning" role="status">
+        <div>@(Network.State.Detail ?? "Nicht verbunden")</div>
+        <button @onclick="() => Chat.Connect(Network)">Verbinden</button>
+    </div>
+}
+else if (Network.State is { State: ConnectionState.Waiting } waiting)
+{
+    <div class="bar" role="status">
+        <div>Verbindung unterbrochen. Nächster Versuch um @waiting.RetryAt?.ToLocalTime().ToString("HH:mm:ss")</div>
+        <button @onclick="() => Chat.Connect(Network)">Jetzt versuchen</button>
+    </div>
+}
+else if (Network.State.State == ConnectionState.Connecting)
+{
+    <div class="bar" role="status"><div>Verbindet …</div></div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ChatNetwork Network { get; set; } = null!;
+    private static string Format(string print) => string.Join(':', print.Chunk(2).Select(c => new string(c)));
+}

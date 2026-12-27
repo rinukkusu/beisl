@@ -1,0 +1,29 @@
+<aside class="nicks" aria-label="Nutzer">
+    <div class="caption">@_members.Count Nutzer</div>
+    <div class="scroll">
+        <Virtualize Items="_members" ItemSize="26" Context="member">
+            <button class="member @(member.Away ? "away" : "")" title="@(member.Nick + (member.Away ? " (abwesend)" : ""))" @key="member.Nick"
+                    @onclick="() => OnOpen.InvokeAsync(member.Nick)">
+                <span class="prefix">@(member.Prefixes.Length > 0 ? member.Prefixes[0] : ' ')</span><span class="nick" style="--h:@MessageRow.NickHue(member.Nick)">@member.Nick</span>
+            </button>
+        </Virtualize>
+    </div>
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public ChatBuffer Buffer { get; set; } = null!;
+    [Parameter] public EventCallback<string> OnOpen { get; set; }
+
+    private object? _source;
+    private List<ChannelMember> _members = [];
+
+    protected override void OnParametersSet()
+    {
+        var members = Buffer.Channel?.Members;
+        if (ReferenceEquals(members, _source)) return; // unveränderlich, gleich heißt gleich
+        _source = members;
+        var order = Buffer.Network.Session?.Features.PrefixSymbols ?? "@+";
+        _members = [.. (members?.Values ?? []).OrderBy(m => m.Prefixes.Length > 0 ? order.IndexOf(m.Prefixes[0]) : int.MaxValue)
+            .ThenBy(m => m.Nick, StringComparer.OrdinalIgnoreCase)];
+    }
+}

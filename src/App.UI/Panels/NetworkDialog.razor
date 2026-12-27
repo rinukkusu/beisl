@@ -1,0 +1,108 @@
+@inject ChatService Chat
+<Modal Title="@(Network is null ? "Netzwerk hinzufügen" : Network.Name + " bearbeiten")" OnClose="OnClose">
+    <form @onsubmit="SaveAsync">
+        @if (Network is null)
+        {
+            <div class="presets">
+                @foreach (var preset in Presets)
+                {
+                    <button type="button" class="@(_host == preset.Host && _name == preset.Name ? "active" : "")" @onclick="() => Use(preset)">@preset.Name</button>
+                }
+            </div>
+        }
+        <label>Name <input @bind="_name" required placeholder="z. B. Libera.Chat" /></label>
+        <div class="row-fields">
+            <label class="grow">Server <input @bind="_host" required placeholder="irc.example.org" spellcheck="false" /></label>
+            <label>Port <input type="number" min="1" max="65535" @bind="_port" class="short" /></label>
+        </div>
+        <label class="check"><input type="checkbox" checked="@_tls" @onchange="e => SetTls((bool)e.Value!)" /> Verschlüsselt (TLS)</label>
+        <label>Nick <input @bind="_nick" required spellcheck="false" pattern="[^\s@@!:#,*?]+" title="Ohne Leerzeichen und Sonderzeichen wie # oder @@" /></label>
+        @if (Network is null)
+        {
+            <label>Channels <input @bind="_channels" placeholder="#linux, #kde" spellcheck="false" /></label>
+        }
+        <fieldset>
+            <legend>Anmeldung (optional)</legend>
+            <label>Konto <input @bind="_saslUser" placeholder="wie der Nick" autocomplete="off" spellcheck="false" /></label>
+            <label>Passwort <input type="password" @bind="_password" autocomplete="new-password" placeholder="@(_hasPassword ? "gespeichert, leer lassen zum Behalten" : "")" /></label>
+            @if (_hasPassword)
+            {
+                <label class="check"><input type="checkbox" @bind="_removePassword" /> Gespeichertes Passwort löschen</label>
+            }
+        </fieldset>
+        <label class="check"><input type="checkbox" @bind="_autoConnect" /> Beim Start verbinden</label>
+        @if (_confirmDelete)
+        {
+            <p class="warning">Netzwerk mit allen Channels und dem gesamten Verlauf löschen?</p>
+        }
+        @if (_error is not null)
+        {
+            <p class="warning" role="alert">@_error</p>
+        }
+        <div class="actions">
+            @if (Network is not null)
+            {
+                <button type="button" class="danger left" @onclick="DeleteAsync">@(_confirmDelete ? "Ja, löschen" : "Löschen …")</button>
+            }
+            <button type="button" @onclick="OnClose">Abbrechen</button>
+            <button class="primary">@(Network is null ? "Verbinden" : "Speichern")</button>
+        </div>
+    </form>
+</Modal>
+
+@code {
+    private sealed record Preset(string Name, string Host, int Port = 6697);
+    private static readonly Preset[] Presets =
+        [new("Libera.Chat", "irc.libera.chat"), new("OFTC", "irc.oftc.net"), new("hackint", "irc.hackint.org"), new("soju", "")];
+
+    [Parameter] public ChatNetwork? Network { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string _name = "", _host = "", _nick = "", _channels = "", _saslUser = "", _password = "";
+    private string? _error;
+    private int _port = 6697;
+    private bool _tls = true, _autoConnect = true, _hasPassword, _removePassword, _confirmDelete;
+
+    protected override void OnInitialized()
+    {
+        if (Network?.Record is not { } r) { _nick = Chat.Networks.LastOrDefault()?.Record.Nick ?? ""; return; }
+        (_name, _host, _port, _tls, _nick, _saslUser, _autoConnect) = (r.Name, r.Host, r.Port, r.Tls, r.Nick, r.SaslUser ?? "", r.AutoConnect);
+        try { _hasPassword = Chat.GetPassword(Network) is not null; }
+        catch (SecretStoreException e) { _error = e.Message; }
+    }
+
+    private void Use(Preset preset) => (_name, _host, _port, _tls) = (preset.Name, preset.Host, preset.Port, true);
+
+    private void SetTls(bool on)
+    {
+        _tls = on;
+        if (_port is 6667 or 6697) _port = on ? 6697 : 6667;
+    }
+
+    private async Task SaveAsync()
+    {
+        var record = (Network?.Record ?? new()) with
+        {
+            Name = _name.Trim(), Host = _host.Trim(), Port = _port, Tls = _tls, Nick = _nick.Trim(),
+            SaslUser = _saslUser.Trim() is { Length: > 0 } user ? user : _password.Length > 0 ? _nick.Trim() : null, AutoConnect = _autoConnect,
+        };
+        // Vertrauen gilt nur für genau diesen Server.
+        if (Network is not null && (record.Host != Network.Record.Host || record.Port != Network.Record.Port)) record = record with { TrustedFingerprint = null };
+        var channels = _channels.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(c => c.StartsWith('#') ? c : "#" + c);
+        var changed = Network is not null && (record != Network.Record || _password.Length > 0 || _removePassword);
+        ChatNetwork network;
+        try { network = Chat.SaveNetwork(record, _password.Length > 0 ? _password : _removePassword ? "" : null, channels); }
+        catch (SecretStoreException e) { _error = e.Message; return; }
+        if (changed) await Chat.DisconnectAsync(network);
+        if (Network is null || changed) Chat.Connect(network);
+        if (Network is null) Chat.Activate(network.Buffers.Skip(1).FirstOrDefault() ?? network.Server);
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (!_confirmDelete) { _confirmDelete = true; return; }
+        await Chat.RemoveNetworkAsync(Network!);
+        await OnClose.InvokeAsync();
+    }
+}

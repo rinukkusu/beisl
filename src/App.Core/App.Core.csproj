@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Irc.Client\Irc.Client.csproj" />
+    <ProjectReference Include="..\Irc.Storage\Irc.Storage.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="App.Core.Tests" />
+    <AssemblyMetadata Include="UpdateUrl" Value="$(UpdateUrl)" Condition="'$(UpdateUrl)' != ''" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+</Project>
