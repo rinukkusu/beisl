@@ -13,7 +13,9 @@ public sealed record AppSettings
     /// <summary>Weitere Wörter neben dem eigenen Nick; /…/ ist ein regulärer Ausdruck.</summary>
     public IReadOnlyList<string> HighlightWords { get; init; } = [];
     public NotifyMode Notify { get; init; }
-    public bool CloseToTray { get; init; }
+    /// <summary>Schließen lässt die App im Infobereich weiterlaufen. Hieß bis 0.2.4 CloseToTray und war aus; mit neuem Namen gilt der neue Standard für alle.</summary>
+    public bool KeepRunning { get; init; } = true;
+    public bool KeepRunningExplained { get; init; }
     /// <summary>Vorschauen verraten fremden Servern die eigene IP, darum nur auf Wunsch.</summary>
     public bool LinkPreviews { get; init; }
     /// <summary>Nur auf dem Handy: auch ohne sichtbare App verbunden bleiben.</summary>

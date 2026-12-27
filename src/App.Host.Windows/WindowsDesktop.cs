@@ -27,7 +27,11 @@ public sealed class WindowsDesktop : IDesktop, IDisposable
         menu.Items.Add("Beenden", null, (_, _) => quit());
         _tray = new() { Icon = new System.Drawing.Icon(icon), Text = _title, Visible = true, ContextMenuStrip = menu };
         _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Show(); };
-        _tray.BalloonTipClicked += (_, _) => { Show(); NotificationClicked?.Invoke(_notifiedBuffer); };
+        _tray.BalloonTipClicked += (_, _) => 
+        {
+            Show();
+            if (_notifiedBuffer != 0) NotificationClicked?.Invoke(_notifiedBuffer);
+        };
         window.Activated += (_, _) => SetActive(true);
         window.Deactivated += (_, _) => SetActive(false);
         IsWindowActive = window.IsActive;
@@ -53,6 +57,13 @@ public sealed class WindowsDesktop : IDesktop, IDisposable
         var flash = new FlashInfo { Size = Marshal.SizeOf<FlashInfo>(), Window = Handle, Flags = FlashTray | FlashUntilForeground, Count = 3 };
         FlashWindowEx(ref flash);
     });
+
+    /// <summary>Sagt einmal, wohin das Fenster verschwunden ist.</summary>
+    public void ExplainTray()
+    {
+        _notifiedBuffer = 0;
+        _tray.ShowBalloonTip(8000, "Beisl läuft hier weiter", "Klick auf das Symbol öffnet es wieder, Rechtsklick beendet es. Ändern kannst du das in den Einstellungen.", Forms.ToolTipIcon.None);
+    }
 
     public void Quit() => _window.Dispatcher.BeginInvoke(_quit);
 

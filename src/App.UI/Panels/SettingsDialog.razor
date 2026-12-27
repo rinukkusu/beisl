@@ -56,7 +56,7 @@
         </label>
         @if (Desktop.HasTray)
         {
-            <label class="check"><input type="checkbox" checked="@S.CloseToTray" @onchange="e => Set(S with { CloseToTray = (bool)e.Value! })" /> Beim Schließen im Infobereich weiterlaufen</label>
+            <label class="check"><input type="checkbox" checked="@S.KeepRunning" @onchange="e => Set(S with { KeepRunning = (bool)e.Value! })" /> Beim Schließen neben der Uhr weiterlaufen</label>
         }
     </section>
     @if (Desktop.Mobile is { } mobile)

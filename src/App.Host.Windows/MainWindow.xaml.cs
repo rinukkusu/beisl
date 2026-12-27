@@ -44,8 +44,15 @@ public partial class MainWindow : Window
         base.OnClosing(e);
         if (_quitting) return;
         e.Cancel = true;
-        if (_chat.Settings.CloseToTray) Hide();
-        else Quit();
+        if (!_chat.Settings.KeepRunning)
+        {
+            Quit();
+            return;
+        }
+        Hide();
+        if (_chat.Settings.KeepRunningExplained) return;
+        _desktop.ExplainTray();
+        _chat.UpdateSettings(_chat.Settings with { KeepRunningExplained = true });
     }
 
     // Erst abmelden, dann schließen; das Fenster verschwindet sofort.
