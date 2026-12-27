@@ -10,7 +10,7 @@ public sealed partial class IrcSession
 
     private async Task ReceiveAsync(IrcMessage message)
     {
-        if (CollectInBatch(message)) return;
+        if (CollectInBatch(message) || CollectForInquiry(message)) return;
         var from = message.Source ?? new IrcSource("");
         var time = ParseTime(message.Tag("time"));
 
@@ -91,8 +91,11 @@ public sealed partial class IrcSession
         if (!int.TryParse(message.Command, out var number)) return;
         var target = message.Parameters.Skip(1).FirstOrDefault(Features.IsChannel);
         var text = string.Join(' ', message.Parameters.Skip(1));
+        // In WHOIS steht der Channel für einen Ort, an dem die Person ist, nicht für das Fenster.
+        if (number == 319 || !MayHaveAsked) target = null;
         // 4xx/5xx sind Fehler, 3xx sind Antworten auf WHOIS, LIST und Ähnliches.
-        _emit(new ServerText(text, target, Error: number is >= 400 and < 600, Reply: number is 301 or >= 305 and < 372 or >= 400 or 671));
+        _emit(new ServerText(text, target, Error: number is >= 400 and < 600,
+            Reply: MayHaveAsked && number is 301 or (>= 305 and < 372) or >= 400 or 671));
     }
 
     /// <summary>Text und Reaktionen, live oder aus dem Verlauf des Servers.</summary>

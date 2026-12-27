@@ -5,7 +5,7 @@
 @inject IJSRuntime JS
 @{ var active = Chat.Active; var tabs = S.Layout == ChannelListLayout.Tabs; var members = _overlay ? _membersOpen : S.ShowMembers; }
 <div class="app @(tabs ? "with-tabs" : "with-tree") @(_touch ? "touch" : "") @(_drawer ? "drawer-open" : "") @(_membersOpen ? "members-open" : "")" data-theme="@S.Theme" style="--font-size:@(S.FontSize)px">
-    <ChannelList Tabs="tabs" OnAddNetwork="() => _dialog = Dialog.AddNetwork" OnEditNetwork="Edit"
+    <ChannelList Tabs="tabs" OnAddNetwork="() => _dialog = Dialog.AddNetwork" OnEditNetwork="Edit" OnInfo="b => ShowInfo(b.Network, b.Name, b.Kind == BufferKind.Channel)"
                  OnPicked="() => _drawer = false" OnSettings="() => _dialog = Dialog.Settings" />
     <main>
         @if (Updates.Step is UpdateStep.Ready or UpdateStep.Available && !_updateHidden)
@@ -59,10 +59,17 @@
                         }
                     </button>
                 }
-                <div class="title">
-                    <strong>@(active.Kind == BufferKind.Server ? active.Network.Name : active.Name)</strong>
-                    <span class="topic" title="@Topic(active)">@Topic(active)</span>
-                </div>
+                @if (active.Kind == BufferKind.Server)
+                {
+                    <div class="title"><strong>@active.Network.Name</strong><span class="topic" title="@Topic(active)">@Topic(active)</span></div>
+                }
+                else
+                {
+                    <button class="title" title="@(active.Kind == BufferKind.Channel ? Topic(active) + "\n\nKlick: Infos zum Channel" : "Infos zur Person")"
+                            @onclick="() => ShowInfo(active.Network, active.Name, active.Kind == BufferKind.Channel)">
+                        <strong>@active.Name</strong><span class="topic">@Topic(active)</span>
+                    </button>
+                }
                 @if (active.Kind == BufferKind.Channel)
                 {
                     <button class="icon" aria-pressed="@(members ? "true" : "false")" title="Nickliste" @onclick="ToggleMembers"><Icon Name="members" /></button>
@@ -78,7 +85,7 @@
                     <button class="icon" aria-label="Ausblenden" @onclick="() => _markerHint = null"><Icon Name="close" /></button>
                 </div>
             }
-            <ChatView @ref="_chat" Log="active.Log" Compact="S.Compact" UnreadId="active.MarkerId" OnNickClick="Mention"
+            <ChatView @ref="_chat" Log="active.Log" Compact="S.Compact" UnreadId="active.MarkerId" OnNickClick="Mention" OnNickInfo="nick => ShowInfo(active.Network, nick)"
                       OwnNick="@active.Network.Nick" CanReply="active.Kind != BufferKind.Server && active.IsActive && active.Network.Session?.CanReply == true"
                       AutoPreviews="S.LinkPreviews" FindMessage="id => Chat.FindMessageAsync(active, id)"
                       OnReply="message => _composer!.ReplyAsync(message)" OnReact="r => Chat.React(active, r.Message, r.Emoji)" />
@@ -87,7 +94,7 @@
     </main>
     @if (active is { Kind: BufferKind.Channel } && members)
     {
-        <MemberList Buffer="active" Touch="_touch" OnOpen="nick => Chat.Activate(Chat.OpenQuery(active.Network, nick))" />
+        <MemberList Buffer="active" Touch="_touch" OnOpen="nick => OpenQuery(active.Network, nick)" OnInfo="nick => ShowInfo(active.Network, nick)" />
     }
     <div class="drawer-backdrop" @onclick="() => _drawer = _membersOpen = false"></div>
     @* innerhalb von .app, damit die Farben des Themes gelten *@
@@ -97,18 +104,23 @@
         case Dialog.EditNetwork: <NetworkDialog Network="_editing" OnClose="CloseDialog" /> break;
         case Dialog.Settings: <SettingsDialog OnClose="CloseDialog" /> break;
         case Dialog.Switch: <QuickSwitcher OnClose="CloseDialog" /> break;
+        case Dialog.Info:
+            <InfoDialog @key="_info" Network="_info.Network" Name="@_info.Name" IsChannel="_info.IsChannel" CanMention="active is { Kind: BufferKind.Channel, IsActive: true } && active.Network == _info.Network"
+                        OnMention="MentionFromInfo" OnOpen="nick => OpenQuery(_info.Network, nick)" OnClose="CloseDialog" />
+            break;
         case Dialog.Search: <SearchDialog Buffer="Chat.Active" Everywhere="_searchAll" OnOpen="OpenResult" OnClose="CloseDialog" /> break;
     }
 </div>
 
 @code {
-    private enum Dialog { None, AddNetwork, EditNetwork, Settings, Switch, Search }
+    private enum Dialog { None, AddNetwork, EditNetwork, Settings, Switch, Search, Info }
     private static readonly TimeSpan RefreshDelay = TimeSpan.FromMilliseconds(40);
 
     private ChatView? _chat;
     private Composer? _composer;
     private Dialog _dialog;
     private ChatNetwork? _editing;
+    private (ChatNetwork Network, string Name, bool IsChannel) _info;
     private ChatBuffer? _lastActive;
     private long? _markerHint;
     private DotNetObjectReference<Shell>? _self;
@@ -240,6 +252,20 @@
     };
 
     private Task Mention(string nick) => _composer?.InsertAsync(nick + (Chat.Active?.Draft.Length > 0 ? " " : ": ")) ?? Task.CompletedTask;
+
+    private void ShowInfo(ChatNetwork network, string name, bool isChannel = false) => (_info, _dialog) = ((network, name, isChannel), Dialog.Info);
+
+    private Task MentionFromInfo(string nick)
+    {
+        (_dialog, _membersOpen) = (Dialog.None, false);
+        return Mention(nick);
+    }
+
+    private void OpenQuery(ChatNetwork network, string nick)
+    {
+        (_dialog, _membersOpen) = (Dialog.None, false);
+        Chat.Activate(Chat.OpenQuery(network, nick));
+    }
 
     private void Edit(ChatNetwork network) => (_editing, _dialog) = (network, Dialog.EditNetwork);
 

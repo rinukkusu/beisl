@@ -3,7 +3,8 @@
     <div class="scroll">
         <Virtualize Items="_members" ItemSize="@(Touch ? 42 : 26)" Context="member">
             <button class="member @(member.Away ? "away" : "")" title="@(member.Nick + (member.Away ? " (abwesend)" : ""))" @key="member.Nick"
-                    @onclick="() => OnOpen.InvokeAsync(member.Nick)">
+                    @onclick="() => (Touch ? OnInfo : OnOpen).InvokeAsync(member.Nick)"
+                    @oncontextmenu="() => OnInfo.InvokeAsync(member.Nick)" @oncontextmenu:preventDefault>
                 <span class="prefix">@(member.Prefixes.Length > 0 ? member.Prefixes[0] : ' ')</span><span class="nick" style="--h:@MessageRow.NickHue(member.Nick)">@member.Nick</span>
             </button>
         </Virtualize>
@@ -15,6 +16,8 @@
     /// <summary>Höhere Zeilen, passend zu .touch .member in app.css.</summary>
     [Parameter] public bool Touch { get; set; }
     [Parameter] public EventCallback<string> OnOpen { get; set; }
+    /// <summary>Rechtsklick, auf Touchgeräten schon das Antippen.</summary>
+    [Parameter] public EventCallback<string> OnInfo { get; set; }
 
     private object? _source;
     private List<ChannelMember> _members = [];

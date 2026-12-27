@@ -216,8 +216,16 @@ export function attach(scroller, list, actions, dotnet) {
 
     function onClick(event) {
         const nick = event.target.closest('.body > .nick');
-        if (nick) dotnet.invokeMethodAsync('NickClicked', nick.textContent);
+        if (nick) dotnet.invokeMethodAsync('NickClicked', nick.textContent, touch.matches);
         else if (!event.target.closest('.row-actions')) onTap(event);
+    }
+
+    // Rechtsklick auf einen Nick zeigt Infos, sonst bleibt das Menü zum Kopieren.
+    function onContextMenu(event) {
+        const nick = event.target.closest('.body > .nick');
+        if (!nick) return;
+        event.preventDefault();
+        dotnet.invokeMethodAsync('NickClicked', nick.textContent, true);
     }
 
     function onKeyDown(event) {
@@ -242,6 +250,7 @@ export function attach(scroller, list, actions, dotnet) {
     document.addEventListener('keydown', onKeyDown);
     scroller.addEventListener('copy', onCopy);
     scroller.addEventListener('click', onClick);
+    scroller.addEventListener('contextmenu', onContextMenu);
     list.addEventListener('mousemove', onHover);
     scroller.addEventListener('mouseleave', hideActions);
     actions.addEventListener('click', onAction);
@@ -257,6 +266,7 @@ export function attach(scroller, list, actions, dotnet) {
             scroller.removeEventListener('scroll', onScroll);
             scroller.removeEventListener('copy', onCopy);
             scroller.removeEventListener('click', onClick);
+            scroller.removeEventListener('contextmenu', onContextMenu);
             document.removeEventListener('selectionchange', onSelectionChange);
         },
     };

@@ -208,6 +208,53 @@ public sealed class SessionTests : IAsyncDisposable
         await ExpectAsync("NICK");
     }
 
+    private async Task ConnectAsync(string capabilities = "server-time")
+    {
+        await StartAsync(Options);
+        await ExpectAsync("CAP LS 302");
+        await SendAsync($":s CAP * LS :{capabilities}");
+        await ExpectAsync("USER");
+        await SendAsync(":s 001 ich :Willkommen\r\n:s 422 ich :kein motd");
+        WaitFor<StateChanged>(s => s.State == ConnectionState.Connected);
+    }
+
+    [Fact]
+    public async Task Service_WithoutDirectCommand_IsAskedByMessage()
+    {
+        await ConnectAsync();
+        var answer = _session!.AskServiceAsync("NickServ", "INFO anna");
+        await ExpectAsync("NICKSERV INFO anna");
+        await SendAsync(":s 421 ich NICKSERV :Unknown command");
+        await ExpectAsync("PRIVMSG NickServ :INFO anna");
+        // Das Echo der Frage und Nachrichten von anderen gehören nicht zur Antwort.
+        await SendAsync(":ich!i@h PRIVMSG NickServ :INFO anna\r\n:NickServ!s@h NOTICE ich :Zeile 1\r\n:bert!b@h PRIVMSG ich :hallo");
+        await SendAsync(":NickServ!s@h NOTICE ich :Zeile 2\r\n:NickServ!s@h NOTICE ich :*** End of Info ***\r\n:NickServ!s@h NOTICE ich :später");
+        Assert.Equal(["Zeile 1", "Zeile 2", "*** End of Info ***"], await answer);
+        Assert.Equal("hallo", WaitFor<TextReceived>().Text);
+        Assert.Equal("später", WaitFor<TextReceived>().Text);
+    }
+
+    [Fact]
+    public async Task Info_EndsWithTheConnection()
+    {
+        await ConnectAsync();
+        var user = _session!.GetUserInfoAsync("anna");
+        await ExpectAsync("WHOIS anna anna");
+        _stream.Close();
+        Assert.Null(await user.WaitAsync(TimeSpan.FromSeconds(3)));
+    }
+
+    [Theory]
+    [InlineData("server-time znc.in/self-message", false)] // ein anderes Gerät hat gefragt
+    [InlineData("server-time", true)]
+    public async Task UnaskedWhois_StaysOutOfTheActiveWindow(string capabilities, bool reply)
+    {
+        await ConnectAsync(capabilities);
+        await SendAsync(":s 319 ich anna :#raum\r\n:s 401 ich nix :No such nick");
+        var (channels, missing) = (WaitFor<ServerText>(t => t.Text.StartsWith("anna")), WaitFor<ServerText>(t => t.Text.StartsWith("nix")));
+        Assert.Equal((null, reply, reply), (channels.Target, channels.Reply, missing.Reply));
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_session is not null) await _session.DisposeAsync();

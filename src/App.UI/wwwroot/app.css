@@ -91,6 +91,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 header { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
 header strong { white-space: nowrap; }
 header .title { flex: 1; min-width: 0; display: flex; gap: 8px; }
+header button.title { border: 0; padding: 3px 6px; margin-left: -6px; text-align: left; }
 .topic { flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { margin: auto; text-align: center; color: var(--muted); }
 .empty h1 { color: var(--text); font-size: 22px; margin: 0; }
@@ -207,6 +208,18 @@ time { color: var(--muted); font-size: 11px; line-height: 21px; text-align: cent
 .modal fieldset { margin: 14px 0; padding: 4px 12px 6px; border: 1px solid var(--line); border-radius: 8px; }
 .modal legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 .modal .note { margin: 4px 0; color: var(--muted); font-size: 12px; }
+.info h2 { overflow-wrap: anywhere; margin-bottom: 8px; }
+.info .presence { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; }
+.info dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 16px; margin: 0; }
+.info dt { color: var(--muted); }
+.info dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+.info dd small { display: block; color: var(--muted); }
+.info .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.info .chips span { padding: 0 8px; border-radius: 99px; background: var(--raised); }
+.info .note { margin-top: 14px; }
+.info details { margin-top: 14px; }
+.info summary { color: var(--muted); cursor: pointer; }
+.info pre { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--raised); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .modal .warning { color: var(--danger); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .modal > .actions { position: sticky; bottom: -20px; margin: 18px -22px -20px; padding: 12px 22px; background: var(--bg); border-top: 1px solid var(--line); }

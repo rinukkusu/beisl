@@ -189,6 +189,7 @@ public sealed partial class IrcSession : IAsyncDisposable
             await connection.CancelAsync();
             await helpers;
             FailPendingHistory();
+            EndInquiries();
             foreach (var channel in _channels.Values.Where(c => c.Joined))
             {
                 channel.Joined = false;
@@ -276,7 +277,11 @@ public sealed partial class IrcSession : IAsyncDisposable
     // ---- Senden ----
 
     /// <summary>Reiht eine Zeile ein. Falsch, wenn gerade keine Verbindung besteht.</summary>
-    public bool Send(IrcMessage message) => State == ConnectionState.Connected && _outgoing.Writer.TryWrite(message.ToString());
+    public bool Send(IrcMessage message)
+    {
+        Interlocked.Exchange(ref _lastSent, Environment.TickCount64);
+        return State == ConnectionState.Connected && _outgoing.Writer.TryWrite(message.ToString());
+    }
 
     public bool Send(string command, params string[] parameters) => Send(new IrcMessage(command, parameters));
 

@@ -146,6 +146,25 @@ public sealed class ZncTests(ZncServer znc) : IClassFixture<ZncServer>
     }
 
     [Fact]
+    public async Task InfosOnOneDevice_DoNotDisturbTheOther()
+    {
+        await using var desktop = new TestApp();
+        await using var phone = new TestApp();
+        var here = desktop.Add(Bouncer, ZncServer.Password);
+        var there = phone.Add(Bouncer, ZncServer.Password);
+        await TestApp.UntilAsync(() => here.IsConnected && there.IsConnected, "ZNC");
+        await desktop.BufferAsync("#raum");
+        await phone.BufferAsync("#raum");
+        var services = phone.Chat.OpenQuery(there, "NickServ");
+
+        Assert.NotEmpty(await here.Session!.AskServiceAsync("NickServ", "INFO max"));
+        await TestApp.UntilAsync(() => TestApp.AllAsync(there.Server).Result.Any(m => m.Nick == "NickServ"), "Antwort im Server-Fenster");
+        Assert.Empty(await TestApp.AllAsync(services));
+        Assert.Equal(0, services.Unread);
+        Assert.Empty(phone.Notifications);
+    }
+
+    [Fact]
     public async Task WrongPassword_StopsWithMessage()
     {
         await using var app = new TestApp();

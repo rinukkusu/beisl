@@ -45,7 +45,7 @@
 {
     var isServer = target.Kind == BufferKind.Server;
     <div class="menu-backdrop" @onclick="CloseMenu" @oncontextmenu="CloseMenu" @oncontextmenu:preventDefault></div>
-    <div class="menu" role="menu" style="left:min(@(_x)px, 100vw - 230px);top:min(@(_y)px, 100vh - 190px)" @onclick="CloseMenu">
+    <div class="menu" role="menu" style="left:min(@(_x)px, 100vw - 230px);top:min(@(_y)px, 100vh - 240px)" @onclick="CloseMenu">
         @if (isServer)
         {
             @if (target.Network.State.State is ConnectionState.Disconnected or ConnectionState.Failed)
@@ -63,6 +63,8 @@
         }
         else
         {
+            <button role="menuitem" @onclick="() => OnInfo.InvokeAsync(target)">Infos</button>
+            <hr />
             @foreach (var (level, label) in NotifyLevels)
             {
                 <button role="menuitemradio" aria-checked="@(target.Notify == level)" @onclick="() => Chat.SetNotify(target, level)">
@@ -93,6 +95,7 @@
     [Parameter] public bool Tabs { get; set; }
     [Parameter] public EventCallback OnAddNetwork { get; set; }
     [Parameter] public EventCallback<ChatNetwork> OnEditNetwork { get; set; }
+    [Parameter] public EventCallback<ChatBuffer> OnInfo { get; set; }
     [Parameter] public EventCallback OnPicked { get; set; }
     [Parameter] public EventCallback OnSettings { get; set; }
 

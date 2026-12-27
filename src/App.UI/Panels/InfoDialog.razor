@@ -1,0 +1,151 @@
+@* Karte mit allem, was Server und Dienste über eine Person oder einen Channel wissen *@
+@using System.Globalization
+<Modal Title="@(_user?.Nick ?? Name)" Class="info" OnClose="OnClose">
+    @if (_loading)
+    {
+        <p class="note" role="status">Wird abgefragt …</p>
+    }
+    else if (IsChannel ? _channel is null : _user is null)
+    {
+        <p class="note">@(Network.IsConnected ? "Der Server antwortet nicht." : "Keine Verbindung.")</p>
+    }
+    else if (_user is { } u)
+    {
+        <p class="presence"><span class="state @(!u.Online ? "" : u.Away is null ? "connected" : "waiting")" aria-hidden="true"></span>
+            @(!u.Online ? "Offline" : u.Away is null ? "Online" : u.Away.Length > 0 ? "Abwesend: " + PlainText.Strip(u.Away) : "Abwesend")</p>
+        <dl>
+            @if (PlainText.Strip(u.RealName) is { Length: > 0 } real && real != u.Nick) { @Row("Name", real) }
+            @if (u.IsBot || u.Role is not null) { @Row("Rolle", Role(u)) }
+            @if (u.Online && !IsService(u)) { @Row("Konto", u.Account ?? (u.Identified ? "Angemeldet" : "Nicht angemeldet")) }
+            @if (_service is { } s)
+            {
+                @if (s.Registered is { } since) { @Row("Registriert", Age(since)) }
+                else if (s.NotRegistered) { @Row("Registriert", "Nein") }
+                @if (!u.Online && s.LastUsed is { } seen) { @Row("Zuletzt da", Age(seen)) }
+                @if (s.Url is { } url) { @Row("Website", url) }
+            }
+            @if (u.OnlineSince is { } online) { @Row("Online seit", Age(online, withTime: true)) }
+            @if (u.Idle is { TotalMinutes: >= 1 } idle) { @Row("Schreibt nicht seit", RelativeTime.Span(idle)) }
+            @if (u.Channels.Count > 0)
+            {
+                <dt>Channels</dt>
+                <dd class="chips">
+                    @foreach (var channel in u.Channels) { <span>@HighestStatus(channel)</span> }
+                </dd>
+            }
+            @if (u.Host.Length > 0) { @Row("Adresse", $"{u.User}@{u.Host}") }
+            @if (u.Server.Length > 0) { @Row("Server", u.Server) }
+            @if (u.Encrypted) { @Row("Verbindung", "Verschlüsselt") }
+        </dl>
+        @if (u is { Online: true, Identified: false } && _service?.Registered is not null)
+        {
+            <p class="note">Der Nick ist registriert, aber wer ihn gerade benutzt, ist nicht angemeldet. Das muss also nicht dieselbe Person sein.</p>
+        }
+    }
+    else if (_channel is { } c)
+    {
+        <dl>
+            @if (PlainText.Strip(c.Topic) is { Length: > 0 } topic)
+            {
+                <dt>Thema</dt>
+                <dd>@topic
+                    @if (c.TopicBy is not null) { <small>von @c.TopicBy@(c.TopicAt is { } at ? ", " + Age(at) : "")</small> }
+                </dd>
+            }
+            @if (_service?.Description is { } about) { @Row("Beschreibung", about) }
+            @if (_service?.Registered is { } since) { @Row("Registriert", Age(since)) }
+            else if (_service?.NotRegistered == true) { @Row("Registriert", "Nein") }
+            @if (_service?.Founder is { } founder) { @Row("Gegründet von", founder) }
+            @if (c.Created is { } created) { @Row("Durchgehend seit", Age(created)) }
+            @if (_service?.LastUsed is { } used) { @Row("Zuletzt benutzt", Age(used)) }
+            @if (Members is { Count: > 0 } members) { @Row("Nutzer", $"{members.Count}, davon {members.Values.Count(m => m.Prefixes.Any(p => "~&@".Contains(p)))} mit Operator-Rechten") }
+            @if (_service?.Url is { } url) { @Row("Website", url) }
+            @if (Modes(c.Modes) is { Length: > 0 } modes) { @Row("Regeln", modes) }
+        </dl>
+    }
+    @if (_asking)
+    {
+        <p class="note" role="status">@Service wird gefragt …</p>
+    }
+    else if (_service is { Lines.Count: > 0 } reply)
+    {
+        <details>
+            <summary>Ganze Antwort von @Service</summary>
+            <pre>@string.Join('\n', reply.Lines)</pre>
+        </details>
+    }
+    else if (_service is not null)
+    {
+        <p class="note">@Service antwortet nicht. Nicht jedes Netz hat so einen Dienst.</p>
+    }
+    <div class="actions">
+        @if (!IsChannel && Network.Session?.IsMe(Name) != true)
+        {
+            @if (CanMention) { <button @onclick="() => OnMention.InvokeAsync(Name)">Erwähnen</button> }
+            <button @onclick="() => OnOpen.InvokeAsync(Name)">Anschreiben</button>
+        }
+        <button class="primary" data-focus @onclick="OnClose">Schließen</button>
+    </div>
+</Modal>
+
+@code {
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+
+    [Parameter, EditorRequired] public ChatNetwork Network { get; set; } = null!;
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public bool IsChannel { get; set; }
+    [Parameter] public bool CanMention { get; set; }
+    [Parameter] public EventCallback<string> OnMention { get; set; }
+    [Parameter] public EventCallback<string> OnOpen { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private bool _loading = true, _asking;
+    private UserInfo? _user;
+    private ChannelInfo? _channel;
+    private ServiceReply? _service;
+
+    private string Service => IsChannel ? "ChanServ" : "NickServ";
+    private IReadOnlyDictionary<string, ChannelMember>? Members => Network.Session?.FindChannel(Name)?.Members;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Network.Session is { State: ConnectionState.Connected } session)
+        {
+            if (IsChannel) _channel = await session.GetChannelInfoAsync(Name);
+            else _user = await session.GetUserInfoAsync(Name);
+            _loading = false;
+            // Dienste kennen sich selbst nicht.
+            if (IsChannel ? _channel is null : _user is null || IsService(_user)) return;
+            _asking = true;
+            StateHasChanged();
+            _service = ServiceReply.Parse(Service, await session.AskServiceAsync(Service, "INFO " + (_user?.Account ?? Name)));
+            _asking = false;
+        }
+        _loading = false;
+    }
+
+    private static RenderFragment Row(string label, string value) => @<text><dt>@label</dt><dd>@value</dd></text>;
+
+    /// <summary>Aus "~@#raum" wird "~#raum", das höchste Zeichen steht vorn.</summary>
+    private string HighestStatus(string channel)
+    {
+        var symbols = Network.Session?.Features.PrefixSymbols ?? "@+";
+        var name = channel.TrimStart([.. symbols]);
+        return name.Length < channel.Length ? channel[0] + name : channel;
+    }
+
+    private static bool IsService(UserInfo user) => user.Role?.Contains("service", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static string Role(UserInfo user) => IsService(user) ? "Dienst des Netzes" : user.Role is null ? "Bot" : "Admin des Netzes" + (user.IsBot ? ", Bot" : "");
+
+    private static string Modes(string modes) => string.Join(", ", ModeNames.Where(m => modes.Contains(m.Mode)).Select(m => m.Text));
+
+    private static readonly (char Mode, string Text)[] ModeNames =
+    [
+        ('i', "nur mit Einladung"), ('k', "mit Passwort"), ('m', "nur Berechtigte schreiben"), ('n', "schreiben nur im Channel"),
+        ('t', "Thema nur für Operatoren"), ('s', "nicht öffentlich gelistet"), ('p', "privat"), ('l', "begrenzte Plätze"),
+    ];
+
+    private static string Age(DateTime time, bool withTime = false) =>
+        $"{time.ToLocalTime().ToString(withTime ? "d. MMMM yyyy, HH:mm" : "d. MMMM yyyy", German)} ({RelativeTime.Ago(DateTime.UtcNow - time)})";
+}

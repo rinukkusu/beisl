@@ -80,6 +80,50 @@ public sealed class ChatServiceTests(ErgoServer server)
         new() { Host = "127.0.0.1", Port = server.PlainPort, Tls = false, Nick = TestClient.Unique(prefix), LinesPerSecond = 1000 };
 
     [Fact]
+    public async Task Infos_ComeFromServerAndServices_NotIntoTheChat()
+    {
+        var (me, them) = (Options("max"), Options("anna"));
+        var name = "#" + TestClient.Unique("raum");
+        await using var other = await TestClient.ConnectAsync(them, name);
+        other.Session.Send("NS", "REGISTER", "geheim123");
+        await other.WaitForAsync<TextReceived>(t => t.Text.Contains("logged in"));
+        other.Session.Send("CS", "REGISTER", name);
+        await other.WaitForAsync<TextReceived>(t => t.Text.Contains("successfully registered"));
+        other.Session.Send("TOPIC", name, "Treffpunkt");
+        other.Session.Send("AWAY", "Mittag");
+        await using var app = new TestApp();
+        var network = app.Add(me);
+        await TestApp.UntilAsync(() => network.IsConnected, "Verbindung");
+        app.Chat.Submit(network.Server, "/join " + name);
+        var buffer = await app.BufferAsync(name);
+        await TestApp.UntilAsync(() => buffer.Channel!.Topic == "Treffpunkt", "Thema");
+        var session = network.Session!;
+        var before = (buffer.Log.Count, network.Server.Log.Count);
+
+        var user = (await session.GetUserInfoAsync(them.Nick.ToUpperInvariant()))!;
+        Assert.Equal((true, them.Nick, them.Nick, true, "Mittag"), (user.Online, user.Nick, user.Account, user.Identified, user.Away));
+        Assert.Contains(user.Channels, c => c.EndsWith(name));
+        Assert.InRange(DateTime.UtcNow - user.OnlineSince!.Value, TimeSpan.FromSeconds(-5), TimeSpan.FromMinutes(5));
+        var account = ServiceReply.Parse("NickServ", await session.AskServiceAsync("NickServ", "INFO " + user.Account));
+        Assert.InRange(DateTime.UtcNow - account.Registered!.Value, TimeSpan.FromSeconds(-5), TimeSpan.FromMinutes(5));
+
+        var channel = (await session.GetChannelInfoAsync(name))!;
+        Assert.Equal(("Treffpunkt", them.Nick), (channel.Topic, channel.TopicBy));
+        Assert.Contains('t', channel.Modes);
+        Assert.NotNull(channel.Created);
+        Assert.NotNull(channel.TopicAt);
+        // Zwei Fragen zugleich dürfen sich nicht mischen.
+        var replies = await Task.WhenAll(session.AskServiceAsync("ChanServ", "INFO " + name), session.AskServiceAsync("ChanServ", "INFO #gibtsnicht"));
+        Assert.Equal(them.Nick, ServiceReply.Parse("ChanServ", replies[0]).Founder);
+        Assert.True(ServiceReply.Parse("ChanServ", replies[1]).NotRegistered);
+
+        Assert.False((await session.GetUserInfoAsync("niemand"))!.Online);
+        Assert.NotNull(await session.GetChannelInfoAsync("#gibtsnicht"));
+        Assert.Equal(before, (buffer.Log.Count, network.Server.Log.Count));
+        Assert.DoesNotContain(network.Buffers, b => b.Kind == Irc.Storage.BufferKind.Query);
+    }
+
+    [Fact]
     public async Task TakenNick_StillNotifiesAndComesBack()
     {
         // Wie nach einem Netzwechsel: Die alte Verbindung hält den Nick noch.

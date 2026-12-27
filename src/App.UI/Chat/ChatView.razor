@@ -52,6 +52,7 @@
     /// <summary>Erste ungelesene Nachricht, darüber steht die "Neu"-Linie.</summary>
     [Parameter] public long? UnreadId { get; set; }
     [Parameter] public EventCallback<string> OnNickClick { get; set; }
+    [Parameter] public EventCallback<string> OnNickInfo { get; set; }
     [Parameter] public string OwnNick { get; set; } = "";
     /// <summary>Kann der Server Antworten und Reaktionen?</summary>
     [Parameter] public bool CanReply { get; set; }
@@ -171,7 +172,7 @@
 
     [JSInvokable] public Task JumpToStartAsync() => JumpToAsync(0);
 
-    [JSInvokable] public Task NickClicked(string nick) => OnNickClick.InvokeAsync(nick);
+    [JSInvokable] public Task NickClicked(string nick, bool info) => (info ? OnNickInfo : OnNickClick).InvokeAsync(nick);
 
     [JSInvokable]
     public async Task<bool> LoadOlderAsync(bool pinned)

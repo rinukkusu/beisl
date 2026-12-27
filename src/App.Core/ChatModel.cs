@@ -30,6 +30,8 @@ public sealed class ChatBuffer
     public string Draft { get; set; } = "";
     public List<string> InputHistory { get; } = [];
     internal bool HistoryExhausted { get; set; }
+    /// <summary>Wann zuletzt etwas von uns kam, egal von welchem Gerät.</summary>
+    internal DateTime LastOwn { get; set; }
 }
 
 public sealed class ChatNetwork
