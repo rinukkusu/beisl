@@ -102,6 +102,17 @@ public sealed class ChatServiceTests(ErgoServer server)
     }
 
     [Fact]
+    public async Task Query_TakesTheSpellingOfTheOther()
+    {
+        await using var app = new TestApp();
+        var network = app.Add(Options("max"));
+        await TestApp.UntilAsync(() => network.IsConnected, "Verbindung");
+        app.Chat.Submit(network.Server, "/msg nickserv help");
+        await TestApp.UntilAsync(() => network.Buffers.Any(b => b.Name == "NickServ"), "Antwort von NickServ");
+        Assert.Single(network.Buffers, b => b.Kind == BufferKind.Query);
+    }
+
+    [Fact]
     public async Task Unread_HighlightsAndNotifications()
     {
         await using var app = new TestApp();

@@ -8,7 +8,7 @@
     {
         <div class="divider unread"><span>Neu</span></div>
     }
-    @if (Message.ReplyTo is { } replyTo)
+    @if (ShowsReply && Message.ReplyTo is { } replyTo)
     {
         <button class="reply-quote" @onclick="() => Owner.JumpToMsgIdAsync(replyTo)">
             ↱ @if (Message.ReplyText is { } quoted)
@@ -63,23 +63,24 @@
     [Parameter] public bool StartsGroup { get; set; }
     [Parameter] public bool StartsDay { get; set; }
     [Parameter] public bool Unread { get; set; }
+    [Parameter] public bool ShowsReply { get; set; }
     [Parameter] public LinkPreview? Preview { get; set; }
     [CascadingParameter] public ChatView Owner { get; set; } = null!;
 
-    private (ChatMessage Message, int, bool, bool, bool, LinkPreview?) _rendered;
+    private (ChatMessage Message, int, bool, bool, bool, bool, LinkPreview?) _rendered;
     private DateTime Local => Message.Time.ToLocalTime();
 
     // Beim Nachladen ändern sich die meisten Zeilen nicht.
     protected override bool ShouldRender()
     {
-        var current = (Message, Index, StartsGroup, StartsDay, Unread, Preview);
+        var current = (Message, Index, StartsGroup, StartsDay, Unread, ShowsReply, Preview);
         // Nach jedem Nachladen sind es neue Objekte mit meist gleichem Inhalt.
         if (current with { Message = _rendered.Message } == _rendered && Message.SameAs(_rendered.Message)) return false;
         _rendered = current;
         return true;
     }
 
-    protected override void OnInitialized() => _rendered = (Message, Index, StartsGroup, StartsDay, Unread, Preview);
+    protected override void OnInitialized() => _rendered = (Message, Index, StartsGroup, StartsDay, Unread, ShowsReply, Preview);
 
     private string Css =>
         Message.Kind.ToString().ToLowerInvariant()

@@ -84,6 +84,9 @@ public sealed partial class ChatService
         // Hinweise von Diensten und Servern öffnen kein eigenes Fenster.
         var buffer = item is TextReceived { Kind: TextKind.Notice, Own: false } && FindBuffer(network, item.Target) is null
             ? network.Server : GetBuffer(network, item.Target, item.Time.AddMilliseconds(-1));
+        // "/msg chanserv" öffnet ein Fenster in unserer Schreibweise, die richtige kennen wir erst jetzt.
+        if (buffer.Kind == BufferKind.Query && item is TextReceived { Own: false } && buffer.Name != item.From.Nick && network.Session!.Names.Equals(buffer.Name, item.From.Nick))
+            buffer.Record = _database.SaveBuffer(buffer.Record with { Name = item.From.Nick });
         if (ToMessage(network, buffer, item) is not { } message) return;
         foreach (var added in buffer.Log.Add([message], fromHistory: item.Replayed)) Count(buffer, added, notify: true);
     }

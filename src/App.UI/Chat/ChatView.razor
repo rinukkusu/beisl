@@ -9,7 +9,7 @@
             @foreach (var row in _rows)
             {
                 <MessageRow @key="row.Message.Id" Message="row.Message" Index="row.Index" StartsGroup="row.StartsGroup"
-                            StartsDay="row.StartsDay" Unread="row.Unread" Preview="_previews.GetValueOrDefault(row.Message.Id)" />
+                            StartsDay="row.StartsDay" Unread="row.Unread" ShowsReply="row.ShowsReply" Preview="_previews.GetValueOrDefault(row.Message.Id)" />
             }
             </CascadingValue>
         </div>
@@ -43,9 +43,8 @@
 </div>
 
 @code {
-    private sealed record Row(int Index, ChatMessage Message, bool StartsGroup, bool StartsDay, bool Unread);
+    private sealed record Row(int Index, ChatMessage Message, bool StartsGroup, bool StartsDay, bool Unread, bool ShowsReply);
 
-    private static readonly TimeSpan GroupGap = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan AppendDelay = TimeSpan.FromMilliseconds(30);
 
     [Parameter, EditorRequired] public IMessageLog Log { get; set; } = null!;
@@ -263,9 +262,7 @@
             var index = from + i;
             var newDay = previous is null || previous.Time.ToLocalTime().Date != message.Time.ToLocalTime().Date;
             var unread = message.Id == UnreadId;
-            var newGroup = newDay || unread || previous!.Nick != message.Nick || previous.IsEvent || message.IsEvent
-                || previous.Kind != message.Kind || message.ReplyTo is not null || message.Time - previous.Time > GroupGap;
-            rows.Add(new(index, message, newGroup, newDay, unread));
+            rows.Add(new(index, message, newDay || unread || MessageGroups.StartsGroup(previous, message), newDay, unread, MessageGroups.ShowsReply(previous, message)));
         }
         return rows;
     }
