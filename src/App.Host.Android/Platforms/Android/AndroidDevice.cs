@@ -21,7 +21,7 @@ namespace App.Host.Mobile;
 /// <summary>Verbindet die App mit Android: Benachrichtigungen, Dienst, Zurück-Taste, Leisten.</summary>
 public sealed class AndroidDevice : IDesktop, IMobileDevice
 {
-    private const string MessageChannel = "messages", BufferExtra = "buffer";
+    private const string MessageChannel = "messages", UpdateChannel = "updates", BufferExtra = "buffer";
     private const int MaxLines = 6;
     private static readonly TimeSpan RefreshDelay = TimeSpan.FromMilliseconds(300);
 
@@ -40,6 +40,7 @@ public sealed class AndroidDevice : IDesktop, IMobileDevice
         var manager = (NotificationManager)_context.GetSystemService(Context.NotificationService)!;
         manager.CreateNotificationChannel(new(MessageChannel, "Nachrichten", NotificationImportance.High));
         manager.CreateNotificationChannel(new(ConnectionService.Channel, "Verbindung im Hintergrund", NotificationImportance.Low));
+        manager.CreateNotificationChannel(new(UpdateChannel, "Updates", NotificationImportance.Default));
         chat.NotificationRequested += Notify;
         chat.Changed += OnChatChanged;
         // Auch wenn das Netz weg ist: Android lässt tote Verbindungen manchmal offen stehen.
@@ -202,6 +203,21 @@ public sealed class AndroidDevice : IDesktop, IMobileDevice
             .SetContentIntent(OpenApp(buffer.Id))!
             .Build()!);
     });
+
+    /// <summary>Android beendet die App beim Aktualisieren und öffnet sie nicht von selbst wieder.</summary>
+    internal void OnUpdated()
+    {
+        if (_chat.Settings.StayConnected && _chat.Networks.Any(n => n.Record.AutoConnect))
+            ContextCompat.StartForegroundService(_context, new Intent(_context, typeof(ConnectionService)).SetAction(ConnectionService.ReconnectAction));
+        if (IsWindowActive || !MayNotify) return;
+        _notifications.Notify(UpdateChannel, 0, new NotificationCompat.Builder(_context, UpdateChannel)
+            .SetSmallIcon(Resource.Drawable.ic_notification)!
+            .SetContentTitle($"Beisl {Updater.Version} ist installiert")!
+            .SetContentText("Antippen zum Öffnen")!
+            .SetAutoCancel(true)!
+            .SetContentIntent(OpenApp())!
+            .Build()!);
+    }
 
     private static string Tag(long bufferId) => "buffer-" + bufferId.ToString(CultureInfo.InvariantCulture);
 

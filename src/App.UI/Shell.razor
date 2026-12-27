@@ -8,11 +8,19 @@
     <ChannelList Tabs="tabs" OnAddNetwork="() => _dialog = Dialog.AddNetwork" OnEditNetwork="Edit"
                  OnPicked="() => _drawer = false" OnSettings="() => _dialog = Dialog.Settings" />
     <main>
-        @if (Updates.Step == UpdateStep.Ready && !_updateHidden)
+        @if (Updates.Step is UpdateStep.Ready or UpdateStep.Available && !_updateHidden)
         {
             <div class="bar update-bar" role="status">
-                <div>Version @Updates.NewVersion ist bereit.</div>
-                <button @onclick="() => { Updates.ApplyAfterExit(); Desktop.Quit(); }">Neu starten</button>
+                @if (Updates.Step == UpdateStep.Available)
+                {
+                    <div>Version @Updates.NewVersion gibt es schon.</div>
+                    <button @onclick="Updates.CheckAsync">Herunterladen</button>
+                }
+                else
+                {
+                    <div>Version @Updates.NewVersion ist bereit.</div>
+                    <button @onclick="() => Updates.ApplyAsync(Desktop.Quit)">@(Updates.NeedsExit ? "Neu starten" : "Installieren")</button>
+                }
                 <button class="icon" aria-label="Später" title="Später (beim nächsten Start)" @onclick="() => _updateHidden = true"><Icon Name="close" /></button>
             </div>
         }

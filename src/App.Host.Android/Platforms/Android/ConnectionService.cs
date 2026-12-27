@@ -13,6 +13,7 @@ namespace App.Host.Mobile;
 public sealed class ConnectionService : Service
 {
     public const string Channel = "connection";
+    internal const string ReconnectAction = "reconnect";
     private const string QuitAction = "quit";
     private const int NotificationId = 1;
 
@@ -37,8 +38,8 @@ public sealed class ConnectionService : Service
             _device.Quit();
             return StartCommandResult.NotSticky;
         }
-        // Ohne intent hat Android die App beendet und den Dienst neu gestartet: wieder verbinden.
-        if (intent is null) IPlatformApplication.Current!.Services.GetRequiredService<ChatService>().Start();
+        // Ohne intent hat Android die App beendet und den Dienst neu gestartet: wieder verbinden. Ebenso nach einem Update.
+        if (intent is null || intent.Action == ReconnectAction) IPlatformApplication.Current!.Services.GetRequiredService<ChatService>().Start();
         _text = _device.ConnectionText ?? "Verbindet …";
         try
         {

@@ -12,7 +12,7 @@ Grab the latest version from the [releases](https://github.com/rinukkusu/beisl/r
 - Linux: `BeislApp.AppImage`, make it executable and run it. Needs `libwebkit2gtk-4.1`, `libnotify`, `libsecret` and FUSE.
 - Android: `Beisl-android.apk`, needs Android 8 or newer on a 64 bit ARM device. You have to allow installing apps from your browser or file manager.
 
-The Windows packages are not signed, so Windows SmartScreen may complain about the installer. Updates are downloaded in the background and applied on the next restart - you can turn that off in the settings. The Android app doesn't update itself yet, just install the new APK over the old one.
+The Windows packages are not signed, so Windows SmartScreen may complain about the installer. Updates are downloaded in the background and applied on the next restart - you can turn that off in the settings. On Android Beisl tells you about a new version and installs it once you tap on it. With mobile data it asks before downloading.
 
 ## Features
 

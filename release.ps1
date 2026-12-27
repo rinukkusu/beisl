@@ -49,7 +49,7 @@ function Publish-Android {
     if (Test-Path $files) { Remove-Item $files -Recurse -Force }
     # Scheitert das Signieren, bliebe eine unsignierte Datei liegen, die der nächste Build für fertig hält.
     Get-ChildItem "$project/bin/Release" -Recurse -Filter '*-Signed.apk*' -ErrorAction Ignore | Remove-Item
-    & $dotnet publish $project -c Release -r android-arm64 -o $files "-p:Version=$Version" "-p:PathMap=$PSScriptRoot=/_" `
+    & $dotnet publish $project -c Release -r android-arm64 -o $files "-p:Version=$Version" "-p:UpdateUrl=$UpdateUrl" "-p:PathMap=$PSScriptRoot=/_" `
         "-p:ApplicationVersion=$($parts[0] * 10000 + $parts[1] * 100 + $parts[2])" -p:AndroidKeyStore=true "-p:AndroidSigningKeyStore=$Keystore" `
         -p:AndroidSigningKeyAlias=beisl "-p:AndroidSigningStorePass=file:$Keystore.password" "-p:AndroidSigningKeyPass=file:$Keystore.password"
     New-Item -ItemType Directory -Force $Output | Out-Null

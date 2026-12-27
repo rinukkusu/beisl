@@ -95,11 +95,11 @@
                 <span role="status">@UpdateText</span>
                 @if (Updates.Step == UpdateStep.Ready)
                 {
-                    <button @onclick="Restart">Neu starten</button>
+                    <button @onclick="() => Updates.ApplyAsync(Desktop.Quit)">@(Updates.NeedsExit ? "Neu starten" : "Installieren")</button>
                 }
                 else
                 {
-                    <button disabled="@(Updates.Step is UpdateStep.Checking or UpdateStep.Downloading)" @onclick="Updates.CheckAsync">Jetzt suchen</button>
+                    <button disabled="@(Updates.Step is UpdateStep.Checking or UpdateStep.Downloading)" @onclick="Updates.CheckAsync">@(Updates.Step == UpdateStep.Available ? "Herunterladen" : "Jetzt suchen")</button>
                 }
             </div>
         }
@@ -121,6 +121,7 @@
     private string UpdateText => $"Version {Updater.Version}. " + Updates.Step switch
     {
         UpdateStep.Checking => "Sucht …",
+        UpdateStep.Available => $"{Updates.NewVersion} gibt es schon.",
         UpdateStep.Downloading => $"Lädt {Updates.NewVersion} …",
         UpdateStep.Ready => $"{Updates.NewVersion} ist bereit.",
         UpdateStep.UpToDate => "Das ist die neueste.",
@@ -141,12 +142,6 @@
     }
 
     private void Refresh() => _ = InvokeAsync(StateHasChanged);
-
-    private void Restart()
-    {
-        Updates.ApplyAfterExit();
-        Desktop.Quit();
-    }
 
     private void Set(AppSettings settings) => Chat.UpdateSettings(settings);
 
