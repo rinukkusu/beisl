@@ -3,9 +3,10 @@
 @inject IDesktop Desktop
 @inject Updater Updates
 @inject IJSRuntime JS
-@{ var active = Chat.Active; var tabs = S.Layout == ChannelListLayout.Tabs; }
-<div class="app @(tabs ? "with-tabs" : "with-tree")" data-theme="@S.Theme" style="--font-size:@(S.FontSize)px">
-    <ChannelList Tabs="tabs" OnAddNetwork="() => _dialog = Dialog.AddNetwork" OnEditNetwork="Edit" />
+@{ var active = Chat.Active; var tabs = S.Layout == ChannelListLayout.Tabs; var members = _overlay ? _membersOpen : S.ShowMembers; }
+<div class="app @(tabs ? "with-tabs" : "with-tree") @(_touch ? "touch" : "") @(_drawer ? "drawer-open" : "") @(_membersOpen ? "members-open" : "")" data-theme="@S.Theme" style="--font-size:@(S.FontSize)px">
+    <ChannelList Tabs="tabs" OnAddNetwork="() => _dialog = Dialog.AddNetwork" OnEditNetwork="Edit"
+                 OnPicked="() => _drawer = false" OnSettings="() => _dialog = Dialog.Settings" />
     <main>
         @if (Updates.Step == UpdateStep.Ready && !_updateHidden)
         {
@@ -17,6 +18,13 @@
         }
         @if (active is null)
         {
+            @if (!tabs)
+            {
+                <header class="narrow-only">
+                    <button class="icon" aria-label="Channels" @onclick="() => _drawer = true"><Icon Name="menu" /></button>
+                    <strong>Beisl</strong>
+                </header>
+            }
             <div class="empty">
                 @if (Chat.Networks.IsEmpty)
                 {
@@ -26,21 +34,33 @@
                 }
                 else
                 {
-                    <p>Wähle links einen Channel.</p>
+                    <p>Wähle einen Channel aus der Liste.</p>
                 }
             </div>
         }
         else
         {
             <header>
-                <strong>@(active.Kind == BufferKind.Server ? active.Network.Name : active.Name)</strong>
-                <span class="topic" title="@Topic(active)">@Topic(active)</span>
+                @if (!tabs)
+                {
+                    <button class="icon narrow-only" aria-label="Channels" @onclick="() => _drawer = true">
+                        <Icon Name="menu" />
+                        @if (Mentions(active) > 0)
+                        {
+                            <span class="dot" title="Neue Erwähnungen"></span>
+                        }
+                    </button>
+                }
+                <div class="title">
+                    <strong>@(active.Kind == BufferKind.Server ? active.Network.Name : active.Name)</strong>
+                    <span class="topic" title="@Topic(active)">@Topic(active)</span>
+                </div>
                 @if (active.Kind == BufferKind.Channel)
                 {
-                    <button class="icon" aria-pressed="@S.ShowMembers" title="Nickliste" @onclick="() => Chat.UpdateSettings(S with { ShowMembers = !S.ShowMembers })"><Icon Name="members" /></button>
+                    <button class="icon" aria-pressed="@(members ? "true" : "false")" title="Nickliste" @onclick="ToggleMembers"><Icon Name="members" /></button>
                 }
                 <button class="icon" title="Suchen (Strg+F)" @onclick="() => _dialog = Dialog.Search"><Icon Name="search" /></button>
-                <button class="icon" title="Einstellungen (Strg+,)" @onclick="() => _dialog = Dialog.Settings"><Icon Name="settings" /></button>
+                <button class="icon in-drawer" title="Einstellungen (Strg+,)" @onclick="() => _dialog = Dialog.Settings"><Icon Name="settings" /></button>
             </header>
             <ConnectionBar Network="active.Network" />
             @if (active.MarkerId is { } marker && _markerHint == marker && active.MarkerCount > 15)
@@ -57,10 +77,11 @@
             <Composer @ref="_composer" Buffer="active" OnSent="() => _chat!.JumpToEndAsync()" />
         }
     </main>
-    @if (active is { Kind: BufferKind.Channel } && S.ShowMembers)
+    @if (active is { Kind: BufferKind.Channel } && members)
     {
-        <MemberList Buffer="active" OnOpen="nick => Chat.Activate(Chat.OpenQuery(active.Network, nick))" />
+        <MemberList Buffer="active" Touch="_touch" OnOpen="nick => Chat.Activate(Chat.OpenQuery(active.Network, nick))" />
     }
+    <div class="drawer-backdrop" @onclick="() => _drawer = _membersOpen = false"></div>
     @* innerhalb von .app, damit die Farben des Themes gelten *@
     @switch (_dialog)
     {
@@ -85,6 +106,8 @@
     private DotNetObjectReference<Shell>? _self;
     private int _refreshQueued;
     private bool _searchAll, _updateHidden;
+    /// <summary>Auf schmalen Fenstern liegen Channels und Nickliste über dem Chat.</summary>
+    private bool _drawer, _membersOpen, _overlay, _touch;
     private SearchResult? _jumpTo;
 
     private AppSettings S => Chat.Settings;
@@ -93,11 +116,11 @@
     {
         Chat.Changed += OnChatChanged;
         Updates.Changed += OnUpdateChanged;
-        Chat.NotificationRequested += Desktop.Notify;
         Desktop.WindowActiveChanged += OnWindowActiveChanged;
         Desktop.NotificationClicked += OnNotificationClicked;
+        if (Desktop.Mobile is { } mobile) mobile.BackPressed += OnBack;
         Chat.SetWindowActive(Desktop.IsWindowActive);
-        Chat.Activate(Chat.AllBuffers.FirstOrDefault(b => b.Kind == BufferKind.Channel) ?? Chat.AllBuffers.FirstOrDefault());
+        if (Chat.Active is null) Chat.Activate(Chat.AllBuffers.FirstOrDefault(b => b.Kind == BufferKind.Channel) ?? Chat.AllBuffers.FirstOrDefault());
         Chat.Start();
         Updates.Start(() => S.AutoUpdate);
     }
@@ -121,6 +144,7 @@
         {
             _lastActive = Chat.Active;
             _markerHint = Chat.Active?.MarkerId;
+            _drawer = _membersOpen = false;
         }
         return true;
     }
@@ -139,13 +163,44 @@
 
     private void OnUpdateChanged() => _ = InvokeAsync(StateHasChanged);
 
-    [JSInvokable] public void OpenLink(string url) => Platform.OpenLink(url);
+    [JSInvokable] public void OpenLink(string url) => Desktop.OpenLink(url);
 
     private void OnWindowActiveChanged() => Chat.SetWindowActive(Desktop.IsWindowActive);
 
-    private void OnNotificationClicked(long bufferId) => _ = InvokeAsync(() => Chat.Activate(Chat.FindBuffer(bufferId) ?? Chat.Active));
+    private void OnNotificationClicked(long bufferId) => _ = InvokeAsync(() =>
+    {
+        _drawer = _membersOpen = false;
+        Chat.Activate(Chat.FindBuffer(bufferId) ?? Chat.Active);
+        StateHasChanged();
+    });
 
-    [JSInvokable] public void SetDark(bool dark) => Desktop.SetDarkTitleBar(dark);
+    // Schließt zuerst, was gerade über dem Chat liegt.
+    private void OnBack() => _ = InvokeAsync(async () =>
+    {
+        if (await JS.InvokeAsync<bool>("shell.back")) return;
+        if (_drawer || _membersOpen) _drawer = _membersOpen = false;
+        else Desktop.Mobile?.Minimize();
+        StateHasChanged();
+    });
+
+    private void ToggleMembers()
+    {
+        if (_overlay) _membersOpen = !_membersOpen;
+        else Chat.UpdateSettings(S with { ShowMembers = !S.ShowMembers });
+    }
+
+    private int Mentions(ChatBuffer except) => Chat.AllBuffers.Where(b => b != except && b.Notify != NotifyLevel.Mute)
+        .Sum(b => b.Kind == BufferKind.Query ? b.Unread : b.Highlights);
+
+    [JSInvokable] public void SetColors(bool dark, string background) => Desktop.SetTitleBar(dark, background);
+
+    [JSInvokable]
+    public void SetScreen(bool overlay, bool touch)
+    {
+        (_overlay, _touch) = (overlay, touch);
+        if (!overlay) _drawer = _membersOpen = false;
+        StateHasChanged();
+    }
 
     [JSInvokable]
     public void Shortcut(string name, int number)
@@ -192,7 +247,7 @@
     {
         Chat.Changed -= OnChatChanged;
         Updates.Changed -= OnUpdateChanged;
-        Chat.NotificationRequested -= Desktop.Notify;
+        if (Desktop.Mobile is { } mobile) mobile.BackPressed -= OnBack;
         Desktop.WindowActiveChanged -= OnWindowActiveChanged;
         Desktop.NotificationClicked -= OnNotificationClicked;
         _self?.Dispose();

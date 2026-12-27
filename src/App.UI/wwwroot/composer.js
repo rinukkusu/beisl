@@ -1,5 +1,6 @@
 // Tasten im Eingabefeld: Senden, Vervollständigen, frühere Eingaben
-export function attach(input, dotnet) {
+export function attach(input, entry, dotnet) {
+    const touch = matchMedia('(pointer: coarse)');
     let cycle = null; // laufende Tab-Vervollständigung
 
     const fit = () => {
@@ -11,7 +12,8 @@ export function attach(input, dotnet) {
         input.value = text;
         cycle = null;
         fit();
-        if (focus) input.focus();
+        // Auf Touchgeräten geht die Tastatur nur auf Wunsch auf.
+        if (focus && !touch.matches) input.focus();
     }
 
     function replace(start, end, text) {
@@ -43,7 +45,7 @@ export function attach(input, dotnet) {
         if (event.isComposing) return;
         if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
-            if (input.value.trim()) dotnet.invokeMethodAsync('SubmitAsync', input.value);
+            submit();
         } else if (event.key === 'Escape') {
             dotnet.invokeMethodAsync('CancelReply');
         } else if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && (cycle || input.value.length > 0)) {
@@ -54,6 +56,16 @@ export function attach(input, dotnet) {
             const text = await dotnet.invokeMethodAsync('History', event.key === 'ArrowUp' ? 1 : -1);
             if (text !== null) set(text, true);
         }
+    });
+
+    const submit = () => { if (input.value.trim()) dotnet.invokeMethodAsync('SubmitAsync', input.value); };
+    // Der Knopf darf dem Textfeld den Fokus nicht nehmen, sonst klappt die Tastatur zu.
+    entry.addEventListener('pointerdown', event => { if (event.target.closest('button')) event.preventDefault(); });
+    entry.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });
+    entry.addEventListener('click', event => {
+        const key = event.target.closest('button')?.dataset.key;
+        if (key === 'send') submit();
+        else if (key === 'complete' && input.value) complete(false);
     });
 
     return {

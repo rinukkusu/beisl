@@ -15,7 +15,7 @@
         </label>
         <label>Channel-Liste
             <select value="@S.Layout" @onchange="e => Set(S with { Layout = Enum.Parse<ChannelListLayout>((string)e.Value!) })">
-                <option value="@ChannelListLayout.Tree">Baum links</option>
+                <option value="@ChannelListLayout.Tree">@(Desktop.Mobile is null ? "Baum links" : "Baum zum Aufklappen")</option>
                 <option value="@ChannelListLayout.Tabs">Tabs oben</option>
             </select>
         </label>
@@ -29,7 +29,10 @@
             <input type="number" min="11" max="22" class="short" value="@S.FontSize"
                    @onchange="e => { if (int.TryParse((string)e.Value!, out var size)) Set(S with { FontSize = Math.Clamp(size, 11, 22) }); }" />
         </label>
-        <label class="check"><input type="checkbox" checked="@S.ShowMembers" @onchange="e => Set(S with { ShowMembers = (bool)e.Value! })" /> Nickliste anzeigen</label>
+        @if (Desktop.Mobile is null)
+        {
+            <label class="check"><input type="checkbox" checked="@S.ShowMembers" @onchange="e => Set(S with { ShowMembers = (bool)e.Value! })" /> Nickliste anzeigen</label>
+        }
     </section>
     <section>
         <h3>Hervorhebungen</h3>
@@ -56,6 +59,28 @@
             <label class="check"><input type="checkbox" checked="@S.CloseToTray" @onchange="e => Set(S with { CloseToTray = (bool)e.Value! })" /> Beim Schließen im Infobereich weiterlaufen</label>
         }
     </section>
+    @if (Desktop.Mobile is { } mobile)
+    {
+        @if (!mobile.MayNotify)
+        {
+            <div class="update-state">
+                <span class="warning">Android blockiert Benachrichtigungen von Beisl.</span>
+                <button @onclick="mobile.OpenNotificationSettings">Erlauben …</button>
+            </div>
+        }
+        <section class="background">
+            <h3>Im Hintergrund</h3>
+            <label class="check"><input type="checkbox" checked="@S.StayConnected" @onchange="e => Set(S with { StayConnected = (bool)e.Value! })" /> Verbunden bleiben</label>
+            @if (S.StayConnected && !mobile.MayRunInBackground)
+            {
+                <div class="update-state">
+                    <span>Android darf die Verbindung im Ruhezustand kappen.</span>
+                    <button @onclick="mobile.AskToRunInBackground">Ausnahme erlauben …</button>
+                </div>
+            }
+            <p class="note">Braucht etwas Akku. Mit einem Bouncer wie soju verpasst du auch ohne nichts, bekommst dann aber keine Benachrichtigungen.</p>
+        </section>
+    }
     <section>
         <h3>Linkvorschauen</h3>
         <label class="check"><input type="checkbox" checked="@S.LinkPreviews" @onchange="e => Set(S with { LinkPreviews = (bool)e.Value! })" /> Vorschauen automatisch laden</label>
@@ -103,8 +128,18 @@
         _ => "",
     };
 
-    protected override void OnInitialized() => Updates.Changed += Refresh;
-    public void Dispose() => Updates.Changed -= Refresh;
+    protected override void OnInitialized()
+    {
+        Updates.Changed += Refresh;
+        Desktop.WindowActiveChanged += Refresh; // zurück aus den Einstellungen des Systems
+    }
+
+    public void Dispose()
+    {
+        Updates.Changed -= Refresh;
+        Desktop.WindowActiveChanged -= Refresh;
+    }
+
     private void Refresh() => _ = InvokeAsync(StateHasChanged);
 
     private void Restart()

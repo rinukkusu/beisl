@@ -16,12 +16,13 @@ public sealed partial class ChatService : IAsyncDisposable
     private readonly Lock _gate = new();
     private readonly ChatDatabase _database;
     private readonly ISecretStore _secrets;
-    private bool _windowActive = true, _disposed;
+    private bool _windowActive = true, _started, _disposed;
 
-    public ChatService(ChatDatabase database, ISecretStore secrets)
+    /// <param name="defaults">Gilt, solange der Nutzer nichts eingestellt hat.</param>
+    public ChatService(ChatDatabase database, ISecretStore secrets, AppSettings? defaults = null)
     {
         (_database, _secrets) = (database, secrets);
-        Settings = database.GetSetting<AppSettings>(SettingsKey) ?? new();
+        Settings = database.GetSetting<AppSettings>(SettingsKey) ?? defaults ?? new();
         var buffers = database.GetBuffers().ToLookup(b => b.NetworkId);
         foreach (var record in database.GetNetworks())
         {
@@ -42,8 +43,14 @@ public sealed partial class ChatService : IAsyncDisposable
     public IEnumerable<ChatBuffer> AllBuffers => Networks.SelectMany(n => n.Buffers);
     public ChatBuffer? FindBuffer(long id) => AllBuffers.FirstOrDefault(b => b.Id == id);
 
+    /// <summary>Verbindet beim ersten Aufruf; eine neu aufgebaute Oberfläche ändert nichts mehr.</summary>
     public void Start()
     {
+        lock (_gate)
+        {
+            if (_started) return;
+            _started = true;
+        }
         foreach (var network in Networks.Where(n => n.Record.AutoConnect && n.Record.ParentId is null)) Connect(network);
     }
 
@@ -142,6 +149,12 @@ public sealed partial class ChatService : IAsyncDisposable
             network.Session = session;
             session.Start(network.Buffers.Where(b => b.Record.AutoJoin).Select(b => KeyValuePair.Create(b.Name, b.Record.ChannelKey)));
         }
+    }
+
+    /// <summary>Das Gerät war im Ruhezustand oder hat ein anderes Netz.</summary>
+    public void WakeUp()
+    {
+        foreach (var network in Networks) network.Session?.WakeUp();
     }
 
     public async Task DisconnectAsync(ChatNetwork network)

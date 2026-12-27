@@ -21,6 +21,8 @@ public sealed record IrcOptions
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(20);
     public TimeSpan PingAfter { get; init; } = TimeSpan.FromSeconds(90);
     public TimeSpan PingTimeout { get; init; } = TimeSpan.FromSeconds(45);
+    /// <summary>Kürzere Geduld, wenn ausdrücklich geprüft wird.</summary>
+    public TimeSpan CheckTimeout { get; init; } = TimeSpan.FromSeconds(8);
     public TimeSpan FirstRetryDelay { get; init; } = TimeSpan.FromSeconds(2);
     public TimeSpan MaxRetryDelay { get; init; } = TimeSpan.FromMinutes(5);
 }

@@ -125,7 +125,7 @@ public sealed partial class ChatService
         if (message.Highlight || buffer.Kind == BufferKind.Query || buffer.Notify == NotifyLevel.All || Settings.Notify == NotifyMode.Everything)
         {
             var title = buffer.Kind == BufferKind.Query ? message.Nick : $"{message.Nick} in {buffer.Name}";
-            NotificationRequested?.Invoke(new(buffer.Id, title, PlainText.Strip(message.Text)));
+            NotificationRequested?.Invoke(new(buffer.Id, title, message.Nick, PlainText.Strip(message.Text)));
         }
     }
 

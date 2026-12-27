@@ -2,12 +2,32 @@
 window.shell = {
     showModal(dialog) {
         dialog.showModal();
-        dialog.querySelector('[data-focus], input:not([type=checkbox]), select, button')?.focus();
+        // Auf Touchgeräten ginge sonst sofort die Tastatur auf.
+        if (this.touch()) { dialog.tabIndex = -1; dialog.focus(); }
+        else dialog.querySelector('[data-focus], input:not([type=checkbox]), select, button')?.focus();
         dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
     },
 
+    touch: () => matchMedia('(pointer: coarse)').matches,
+
+    /** Schließt den obersten Dialog oder das offene Menü. */
+    back() {
+        const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
+        const menu = document.querySelector('.menu-backdrop');
+        if (dialog) dialog.close();
+        else if (menu) menu.click();
+        return !!(dialog || menu);
+    },
+
     start(dotnet) {
-        const reportScheme = () => dotnet.invokeMethodAsync('SetDark', getComputedStyle(document.querySelector('.app')).getPropertyValue('--is-dark').trim() === '1');
+        const reportScheme = () => {
+            const style = getComputedStyle(document.querySelector('.app'));
+            dotnet.invokeMethodAsync('SetColors', style.getPropertyValue('--is-dark').trim() === '1', style.backgroundColor);
+        };
+        const overlay = matchMedia('(max-width: 820px)');
+        const reportScreen = () => dotnet.invokeMethodAsync('SetScreen', overlay.matches, this.touch());
+        overlay.addEventListener('change', reportScreen);
+        reportScreen();
         matchMedia('(prefers-color-scheme: dark)').addEventListener('change', reportScheme);
         new MutationObserver(reportScheme).observe(document.querySelector('.app'), { attributes: true, attributeFilter: ['data-theme'] });
         reportScheme();

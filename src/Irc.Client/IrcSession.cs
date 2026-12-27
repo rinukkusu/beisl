@@ -20,11 +20,11 @@ public sealed partial class IrcSession : IAsyncDisposable
     private readonly ConcurrentDictionary<string, IrcChannel> _channels = new();
     private readonly ConcurrentDictionary<string, string> _wanted = new(); // Channel -> Schlüssel
     private readonly CancellationTokenSource _stop = new();
-    private readonly SemaphoreSlim _retryNow = new(0, 1);
+    private readonly SemaphoreSlim _retryNow = new(0, 1), _checkNow = new(0, 1);
     private Channel<string> _outgoing = NewQueue();
     private volatile IrcTransport? _transport;
     private Task _running = Task.CompletedTask;
-    private long _lastReceived;
+    private long _lastReceived, _receivedLines;
     private volatile bool _stopping;
 
     public IrcSession(IrcOptions options, Action<IrcEvent> emit) => (_options, _emit, Nick) = (options, emit, options.Nick);
@@ -51,9 +51,21 @@ public sealed partial class IrcSession : IAsyncDisposable
     }
 
     /// <summary>Wartezeit bis zum nächsten Versuch überspringen.</summary>
-    public void RetryNow()
+    public void RetryNow() => Signal(_retryNow);
+
+    /// <summary>
+    /// Nach dem Aufwachen oder einem Netzwechsel: wartet nicht länger mit dem nächsten Versuch
+    /// und prüft eine scheinbar bestehende Verbindung sofort.
+    /// </summary>
+    public void WakeUp()
     {
-        try { _retryNow.Release(); }
+        Signal(_retryNow);
+        Signal(_checkNow);
+    }
+
+    private static void Signal(SemaphoreSlim semaphore)
+    {
+        try { semaphore.Release(); }
         catch (SemaphoreFullException) { }
     }
 
@@ -136,6 +148,7 @@ public sealed partial class IrcSession : IAsyncDisposable
             while (await transport.ReadLineAsync(connection.Token) is { } line)
             {
                 Interlocked.Exchange(ref _lastReceived, Environment.TickCount64);
+                Interlocked.Increment(ref _receivedLines);
                 if (IrcMessage.TryParse(line, out var message)) await ReceiveAsync(message);
             }
             return _errorText ?? "Verbindung vom Server getrennt";
@@ -208,18 +221,20 @@ public sealed partial class IrcSession : IAsyncDisposable
     {
         try
         {
+            while (_checkNow.Wait(0)) { }
             while (true)
             {
                 var idle = TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref _lastReceived));
+                var asked = false;
                 if (idle < _options.PingAfter)
                 {
-                    await Task.Delay(_options.PingAfter - idle + TimeSpan.FromMilliseconds(20), connection.Token);
-                    continue;
+                    asked = await _checkNow.WaitAsync(_options.PingAfter - idle + TimeSpan.FromMilliseconds(20), connection.Token);
+                    if (!asked) continue;
                 }
-                var before = Interlocked.Read(ref _lastReceived);
+                var before = Interlocked.Read(ref _receivedLines); // die Uhr wäre für schnelle Antworten zu grob
                 await transport.WriteLineAsync("PING :client", connection.Token);
-                await Task.Delay(_options.PingTimeout, connection.Token);
-                if (Interlocked.Read(ref _lastReceived) != before) continue;
+                await Task.Delay(asked ? _options.CheckTimeout : _options.PingTimeout, connection.Token);
+                if (Interlocked.Read(ref _receivedLines) != before) continue;
                 await connection.CancelAsync();
                 return;
             }

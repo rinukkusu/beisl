@@ -16,5 +16,7 @@ public sealed record AppSettings
     public bool CloseToTray { get; init; }
     /// <summary>Vorschauen verraten fremden Servern die eigene IP, darum nur auf Wunsch.</summary>
     public bool LinkPreviews { get; init; }
+    /// <summary>Nur auf dem Handy: auch ohne sichtbare App verbunden bleiben.</summary>
+    public bool StayConnected { get; init; } = true;
     public bool AutoUpdate { get; init; } = true;
 }

@@ -21,8 +21,13 @@
             <button @onclick="() => _confirm = null">Abbrechen</button>
         </div>
     }
-    <textarea @ref="_input" rows="1" maxlength="20000" placeholder="@Placeholder" aria-label="@Placeholder" spellcheck="true"
+    <div class="entry" @ref="_entry">
+    <textarea @ref="_input" rows="1" enterkeyhint="send" maxlength="20000" placeholder="@Placeholder" aria-label="@Placeholder" spellcheck="true"
               @oninput="e => Buffer.Draft = e.Value as string ?? string.Empty"></textarea>
+        @* Ersatz für Tab und Enter, nur auf Touchgeräten zu sehen *@
+        <button type="button" class="icon" data-key="complete" aria-label="Nick vervollständigen"><Icon Name="complete" /></button>
+        <button type="button" class="icon send" data-key="send" aria-label="Senden"><Icon Name="send" /></button>
+    </div>
 </div>
 
 @code {
@@ -31,7 +36,7 @@
     [Parameter, EditorRequired] public ChatBuffer Buffer { get; set; } = null!;
     [Parameter] public EventCallback OnSent { get; set; }
 
-    private ElementReference _input;
+    private ElementReference _input, _entry;
     private DotNetObjectReference<Composer>? _self;
     private IJSObjectReference? _module, _view;
     private ChatBuffer? _shown;
@@ -53,7 +58,7 @@
         {
             _self = DotNetObjectReference.Create(this);
             _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/App.UI/composer.js");
-            _view = await _module.InvokeAsync<IJSObjectReference>("attach", _input, _self);
+            _view = await _module.InvokeAsync<IJSObjectReference>("attach", _input, _entry, _self);
         }
         if (_view is null || _shown == Buffer) return;
         _shown = Buffer;

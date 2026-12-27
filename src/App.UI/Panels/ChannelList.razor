@@ -6,7 +6,7 @@
         <div class="network" @key="network.Id">
             <div class="item server @(network.Server == Chat.Active ? "active" : "") @(network.IsConnected ? "" : "offline")"
                  @oncontextmenu="e => OpenMenu(e, network.Server)" @oncontextmenu:preventDefault>
-                <button class="open" @onclick="() => Chat.Activate(network.Server)" title="@StateText(network)">
+                <button class="open" @onclick="() => PickAsync(network.Server)" title="@StateText(network)">
                     <span class="state @network.State.State.ToString().ToLowerInvariant()" aria-hidden="true"></span>
                     <span class="name">@network.Name</span>
                 </button>
@@ -16,7 +16,7 @@
             {
                 <div class="item @(buffer == Chat.Active ? "active" : "") @(buffer.IsActive ? "" : "offline") @(buffer.Unread > 0 && buffer.Notify != NotifyLevel.Mute ? "unread" : "")"
                      @key="buffer.Id" @oncontextmenu="e => OpenMenu(e, buffer)" @oncontextmenu:preventDefault>
-                    <button class="open" @onclick="() => Chat.Activate(buffer)" aria-current="@(buffer == Chat.Active ? "page" : null)">
+                    <button class="open" @onclick="() => PickAsync(buffer)" aria-current="@(buffer == Chat.Active ? "page" : null)">
                         <span class="hash" aria-hidden="true">@(buffer.Kind == BufferKind.Channel ? "#" : "@")</span>
                         <span class="name">@(buffer.Kind == BufferKind.Channel ? buffer.Name.TrimStart('#') : buffer.Name)</span>
                         @if (buffer.Notify == NotifyLevel.Mute)
@@ -38,6 +38,7 @@
         </div>
     }
     <button class="add" @onclick="OnAddNetwork" title="Netzwerk hinzufügen">+ <span>Netzwerk</span></button>
+    <button class="add settings" @onclick="OnSettings"><Icon Name="settings" /> Einstellungen</button>
 </nav>
 
 @if (_menu is { } target)
@@ -77,7 +78,7 @@
 @if (_closing is { } closing)
 {
     <Modal Title="@($"{closing.Name} schließen?")" OnClose="() => _closing = null">
-        <p>Der gespeicherte Verlauf wird dabei von diesem Rechner gelöscht.</p>
+        <p>Der gespeicherte Verlauf wird dabei von diesem Gerät gelöscht.</p>
         <div class="actions">
             <button @onclick="() => _closing = null">Abbrechen</button>
             <button class="danger" @onclick="ConfirmClose">Schließen und löschen</button>
@@ -92,12 +93,20 @@
     [Parameter] public bool Tabs { get; set; }
     [Parameter] public EventCallback OnAddNetwork { get; set; }
     [Parameter] public EventCallback<ChatNetwork> OnEditNetwork { get; set; }
+    [Parameter] public EventCallback OnPicked { get; set; }
+    [Parameter] public EventCallback OnSettings { get; set; }
 
     private ChatBuffer? _menu, _closing;
     private int _x, _y;
 
     private void OpenMenu(MouseEventArgs e, ChatBuffer buffer) => (_menu, _x, _y) = (buffer, (int)e.ClientX, (int)e.ClientY);
     private void CloseMenu() => _menu = null;
+
+    private Task PickAsync(ChatBuffer buffer)
+    {
+        Chat.Activate(buffer);
+        return OnPicked.InvokeAsync();
+    }
 
     private void ConfirmClose()
     {

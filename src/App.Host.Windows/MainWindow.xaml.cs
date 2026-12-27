@@ -20,6 +20,7 @@ public partial class MainWindow : Window
         _chat = new(_database, new WindowsSecretStore($"Beisl/{profile}/"));
         InitializeComponent();
         _desktop = new(this, Quit);
+        _chat.NotificationRequested += _desktop.Notify;
 
         var services = new ServiceCollection();
         services.AddWpfBlazorWebView();

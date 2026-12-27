@@ -7,6 +7,10 @@
     <Project Path="src/App.UI/App.UI.csproj" />
     <Project Path="src/App.Host.Windows/App.Host.Windows.csproj" />
     <Project Path="src/App.Host.Linux/App.Host.Linux.csproj" />
+    <!-- Braucht die Android-Workload, siehe README. Darum nicht Teil des normalen Builds. -->
+    <Project Path="src/App.Host.Android/App.Host.Android.csproj">
+      <Build Project="false" />
+    </Project>
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Irc.Tests/Irc.Tests.csproj" />

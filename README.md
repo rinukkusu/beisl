@@ -1,6 +1,6 @@
 # Beisl
 
-A desktop IRC client in the spirit of Konversation, just a bit less dated. Built with .NET 10 and Blazor Hybrid, runs on Windows and Linux. A "Beisl" is the Austrian kind of pub where you meet for a chat.
+A desktop IRC client in the spirit of Konversation, just a bit less dated. Built with .NET 10 and Blazor Hybrid, runs on Windows, Linux and Android. A "Beisl" is the Austrian kind of pub where you meet for a chat.
 
 The UI is German only for now.
 
@@ -10,8 +10,9 @@ Grab the latest version from the [releases](https://github.com/rinukkusu/beisl/r
 
 - Windows: `BeislApp-win-Setup.exe`
 - Linux: `BeislApp.AppImage`, make it executable and run it. Needs `libwebkit2gtk-4.1`, `libnotify`, `libsecret` and FUSE.
+- Android: `Beisl-android.apk`, needs Android 8 or newer on a 64 bit ARM device. You have to allow installing apps from your browser or file manager.
 
-The packages are not signed, so Windows SmartScreen may complain about the installer. Updates are downloaded in the background and applied on the next restart - you can turn that off in the settings.
+The Windows packages are not signed, so Windows SmartScreen may complain about the installer. Updates are downloaded in the background and applied on the next restart - you can turn that off in the settings. The Android app doesn't update itself yet, just install the new APK over the old one.
 
 ## Features
 
@@ -22,6 +23,7 @@ The packages are not signed, so Windows SmartScreen may complain about the insta
 - Replies and reactions, if the server supports them
 - Link previews on click, or automatically (off by default, since the linked servers get to see your IP)
 - Themes: system, light, dark, midnight, Breeze, Nord, Solarized Light
+- On Android the connection stays open in the background, which Android shows as a permanent notification
 
 Left out on purpose: DCC, scripting, plugins.
 
@@ -36,12 +38,12 @@ Left out on purpose: DCC, scripting, plugins.
 
 ## Where things are stored
 
-| | Windows | Linux |
-| --- | --- | --- |
-| Data | `%LOCALAPPDATA%\Beisl` | `~/.local/share/Beisl` |
-| Passwords | Credential Manager | Keyring via libsecret |
+| | Windows | Linux | Android |
+| --- | --- | --- | --- |
+| Data | `%LOCALAPPDATA%\Beisl` | `~/.local/share/Beisl` | app data, excluded from backups |
+| Passwords | Credential Manager | Keyring via libsecret | encrypted with a key from the Android Keystore |
 
-Start it with `--data <folder>` to get an independent profile.
+On the desktop, start it with `--data <folder>` to get an independent profile.
 
 ## Development
 
@@ -59,6 +61,13 @@ Use `src/App.Host.Linux` on Linux. `Irc.IntegrationTests` needs Docker and start
 - `src/App.UI`: Razor components, CSS and JavaScript, platform independent
 - `src/App.Host.Windows`: thin WPF host with `BlazorWebView`
 - `src/App.Host.Linux`: thin host with Photino (WebKitGTK)
+- `src/App.Host.Android`: MAUI host with `BlazorWebView`, foreground service and notifications
+
+The Android project is not part of the normal solution build. It needs `dotnet workload install maui-android`, a JDK 21 and the Android SDK (platform 36, build tools 36). If they aren't found, set `AndroidSdkDirectory` and `JavaSdkDirectory` in `App.Host.Android.csproj.user`:
+
+```powershell
+dotnet build src/App.Host.Android -t:Run
+```
 
 The UI can be driven via CDP on Windows: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` before starting it.
 
@@ -76,7 +85,9 @@ The UI can be driven via CDP on Windows: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUME
 ./release.ps1 -Version 0.2.0 -UpdateUrl https://github.com/rinukkusu/beisl -Publish
 ```
 
-Builds both packages on Windows and uploads them as a GitHub release, using the login from `gh`. Without `-Publish` everything just ends up in `releases/`. Keep the old files in there, they are needed for small delta updates.
+Builds all packages on Windows and uploads them as a GitHub release, using the login from `gh`. Without `-Publish` everything just ends up in `releases/`. Keep the old files in there, they are needed for small delta updates.
+
+The APK is signed with `~/Android/beisl-release.keystore`, which the script creates on first use. Back it up together with the `.password` file next to it - without them Android won't accept any further updates.
 
 The package id in `release.ps1` must never be `Beisl` - Velopack would delete the chat history when uninstalling.
 

@@ -62,7 +62,7 @@ public sealed class WindowsDesktop : IDesktop, IDisposable
         _tray.Text = count > 0 ? $"{_title}: {count} neu" : _title;
     });
 
-    public void SetDarkTitleBar(bool dark) => _window.Dispatcher.BeginInvoke(() =>
+    public void SetTitleBar(bool dark, string background) => _window.Dispatcher.BeginInvoke(() =>
     {
         var on = dark ? 1 : 0;
         _ = DwmSetWindowAttribute(Handle, UseImmersiveDarkMode, ref on, sizeof(int));

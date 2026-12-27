@@ -156,9 +156,21 @@ export function attach(scroller, list, actions, dotnet) {
 
     let hovered = null;
 
+    const touch = matchMedia('(pointer: coarse)');
+
     function onHover(event) {
         const row = event.target.closest?.('.row');
-        if (!row || row === hovered) return;
+        if (row && row !== hovered && !touch.matches) showActions(row);
+    }
+
+    // Ohne Maus: Antippen zeigt die Leiste, noch einmal blendet sie aus.
+    function onTap(event) {
+        const row = event.target.closest('.row');
+        if (!touch.matches || event.target.closest('a, button, .nick') || !getSelection().isCollapsed) return;
+        if (!row || row === hovered) hideActions(); else showActions(row);
+    }
+
+    function showActions(row) {
         hovered = row;
         const links = !!row.querySelector('.text a') && !row.querySelector('.preview');
         const replies = actions.dataset.reply === '1' && row.dataset.reply === '1';
@@ -205,6 +217,7 @@ export function attach(scroller, list, actions, dotnet) {
     function onClick(event) {
         const nick = event.target.closest('.body > .nick');
         if (nick) dotnet.invokeMethodAsync('NickClicked', nick.textContent);
+        else if (!event.target.closest('.row-actions')) onTap(event);
     }
 
     function onKeyDown(event) {

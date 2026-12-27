@@ -14,6 +14,7 @@ public sealed class LinuxDesktop : IDesktop
     public LinuxDesktop(PhotinoWindow window, ChatService chat)
     {
         (_window, _chat) = (window, chat);
+        chat.NotificationRequested += Notify;
         window.RegisterFocusInHandler((_, _) => SetActive(true));
         window.RegisterFocusOutHandler((_, _) => SetActive(false));
         window.RegisterWindowClosingHandler((_, _) =>
@@ -32,7 +33,7 @@ public sealed class LinuxDesktop : IDesktop
 
     public void Notify(ChatNotification notification) => _window.Invoke(() => _window.SendNotification(notification.Title, notification.Text));
     public void SetBadge(int count) => _window.Invoke(() => _window.SetTitle(count > 0 ? $"({count}) {Title}" : Title));
-    public void SetDarkTitleBar(bool dark) { } // bestimmt der Fenstermanager
+    public void SetTitleBar(bool dark, string background) { } // bestimmt der Fenstermanager
     public void Quit() => SignOff();
 
     private async void SignOff()

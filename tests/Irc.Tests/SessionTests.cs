@@ -144,6 +144,27 @@ public sealed class SessionTests : IAsyncDisposable
         Assert.InRange(Environment.TickCount64 - started, 1000, 4000);
     }
 
+    [Fact]
+    public async Task WakeUp_FindsDeadConnection()
+    {
+        await StartAsync(Options with { CheckTimeout = TimeSpan.FromMilliseconds(300) });
+        await ExpectAsync("USER");
+        await SendAsync(":s 001 ich :Willkommen");
+        await SendAsync(":s 422 ich :kein motd");
+        WaitFor<StateChanged>(s => s.State == ConnectionState.Connected);
+
+        _session!.WakeUp();
+        await ExpectAsync("PING");
+        await SendAsync(":s PONG s :client");
+        await Task.Delay(600);
+        Assert.Equal(ConnectionState.Connected, _session.State); // lebt noch, also bleibt sie
+
+        _session.WakeUp();
+        await ExpectAsync("PING"); // diesmal keine Antwort
+        await AcceptAsync();
+        await ExpectAsync("NICK");
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_session is not null) await _session.DisposeAsync();
