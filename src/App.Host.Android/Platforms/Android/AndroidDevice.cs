@@ -90,6 +90,8 @@ public sealed class AndroidDevice : IDesktop, IMobileDevice
         if (CurrentActivity.CurrentActivity?.Window is not { } window) return;
         if (Color.TryParse(background, out var color)) window.DecorView.SetBackgroundColor(color.ToPlatform());
         var bars = WindowCompat.GetInsetsController(window, window.DecorView)!;
+        // Sonst legt Android einen eigenen, immer hellen Schleier hinter die Knöpfe.
+        if (OperatingSystem.IsAndroidVersionAtLeast(29)) window.NavigationBarContrastEnforced = false;
         bars.AppearanceLightStatusBars = bars.AppearanceLightNavigationBars = !dark;
     });
 

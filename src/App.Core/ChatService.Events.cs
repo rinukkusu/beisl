@@ -85,7 +85,7 @@ public sealed partial class ChatService
         var buffer = item is TextReceived { Kind: TextKind.Notice, Own: false } && FindBuffer(network, item.Target) is null
             ? network.Server : GetBuffer(network, item.Target, item.Time.AddMilliseconds(-1));
         if (ToMessage(network, buffer, item) is not { } message) return;
-        foreach (var added in buffer.Log.Add([message])) Count(buffer, added, notify: true);
+        foreach (var added in buffer.Log.Add([message], fromHistory: item.Replayed)) Count(buffer, added, notify: true);
     }
 
     private static readonly Dictionary<ActivityKind, MessageKind> ActivityKinds = new()

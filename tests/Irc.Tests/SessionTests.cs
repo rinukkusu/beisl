@@ -142,6 +142,26 @@ public sealed class SessionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Disconnects_AreExplained()
+    {
+        await StartAsync(Options);
+        await ExpectAsync("USER");
+        ((NetworkStream)_stream).Socket.LingerState = new(true, 0); // hartes Ende statt Abmeldung
+        ((NetworkStream)_stream).Socket.Close();
+        _listener.Stop();
+        Assert.Equal("Verbindung vom Server getrennt", WaitFor<StateChanged>(s => s.State == ConnectionState.Waiting).Detail);
+        Assert.Equal("Der Server nimmt keine Verbindung an", WaitFor<StateChanged>(s => s.State == ConnectionState.Waiting).Detail);
+    }
+
+    [Fact]
+    public void UnknownHost_IsExplained()
+    {
+        _session = new(Options with { Host = "beisl.invalid" }, _events.Add);
+        _session.Start([]);
+        Assert.Equal("Server nicht gefunden oder kein Netz", WaitFor<StateChanged>(s => s.State == ConnectionState.Waiting).Detail);
+    }
+
+    [Fact]
     public async Task HugeLine_IsSkipped()
     {
         await StartAsync(Options);

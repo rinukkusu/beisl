@@ -80,6 +80,28 @@ public sealed class ChatServiceTests(ErgoServer server)
         new() { Host = "127.0.0.1", Port = server.PlainPort, Tls = false, Nick = TestClient.Unique(prefix), LinesPerSecond = 1000 };
 
     [Fact]
+    public async Task TakenNick_StillNotifiesAndComesBack()
+    {
+        // Wie nach einem Netzwechsel: Die alte Verbindung hält den Nick noch.
+        var me = Options("max");
+        var name = "#" + TestClient.Unique("raum");
+        var old = await TestClient.ConnectAsync(me, name);
+        await using var app = new TestApp();
+        var network = app.Add(me);
+        await TestApp.UntilAsync(() => network.IsConnected, "Verbindung");
+        Assert.Equal(me.Nick + "_", network.Nick);
+        app.Chat.Submit(network.Server, "/join " + name);
+        await app.BufferAsync(name);
+        app.Chat.Activate(network.Server);
+        await using var other = await TestClient.ConnectAsync(Options("anna"), name);
+        await other.SayAsync(name, me.Nick + ": bist du da?");
+        await TestApp.UntilAsync(() => !app.Notifications.IsEmpty, "Benachrichtigung");
+
+        await old.DisposeAsync();
+        await TestApp.UntilAsync(() => network.Nick == me.Nick, "Nick zurück");
+    }
+
+    [Fact]
     public async Task Unread_HighlightsAndNotifications()
     {
         await using var app = new TestApp();

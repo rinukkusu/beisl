@@ -38,8 +38,8 @@ public sealed partial class IrcSession
             case "432" or "433" or "436" or "437": await OnNickRejectedAsync(message); break;
 
             case "PRIVMSG" or "NOTICE" or "TAGMSG":
-                foreach (var e in ToTimeline(message)) _emit(e);
-                AnswerCtcp(message, from);
+                foreach (var e in ToTimeline(message)) _emit(_replaying ? e with { Replayed = true } : e);
+                if (!_replaying) AnswerCtcp(message, from);
                 break;
 
             case "JOIN": OnJoin(message, from, time); break;
@@ -47,6 +47,7 @@ public sealed partial class IrcSession
             case "KICK": OnLeave(message[0], from, message[1], ActivityKind.Kick, message[1], message[2], time); break;
             case "QUIT":
                 foreach (var channel in ChannelsWith(from.Nick)) OnLeave(channel.Name, from, from.Nick, ActivityKind.Quit, "", message[0], time);
+                ReclaimNick(from.Nick);
                 break;
             case "NICK": OnNick(message, from, time); break;
             case "MODE" when Features.IsChannel(message[0]): OnMode(message, from, time); break;
@@ -195,8 +196,10 @@ public sealed partial class IrcSession
         if (own)
         {
             Nick = renamed;
+            _nickTaken = false; // zurückgeholt oder selbst umbenannt
             _emit(new OwnNickChanged(renamed));
         }
+        else ReclaimNick(from.Nick);
         foreach (var channel in ChannelsWith(from.Nick).ToList())
         {
             var member = channel.Members[oldKey] with { Nick = renamed };

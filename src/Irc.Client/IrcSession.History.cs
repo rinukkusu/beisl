@@ -15,6 +15,7 @@ public sealed partial class IrcSession
     private sealed record HistoryRequest(string Key, TaskCompletionSource<List<IrcMessage>?> Result);
 
     private readonly Dictionary<string, Batch> _batches = [];
+    private bool _replaying;
     private readonly List<HistoryRequest> _historyRequests = [];
 
     public int HistoryLimit => Features.HistoryLimit is > 0 and < 200 and var limit ? limit : 200;
@@ -87,7 +88,12 @@ public sealed partial class IrcSession
             default:
                 if (batch.Parent is not null && _batches.TryGetValue(batch.Parent, out var parent)) parent.Messages.AddRange(batch.Messages);
                 // Andere Batches (z. B. netsplit) sind nur eine Klammer um normale Zeilen.
-                else foreach (var inner in batch.Messages) await ReceiveAsync(WithoutBatch(inner));
+                else
+                {
+                    _replaying = batch.Type == "znc.in/playback";
+                    try { foreach (var inner in batch.Messages) await ReceiveAsync(WithoutBatch(inner)); }
+                    finally { _replaying = false; }
+                }
                 break;
         }
     }

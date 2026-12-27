@@ -284,7 +284,13 @@ public sealed partial class ChatService : IAsyncDisposable
         return AddBuffer(network, _database.SaveBuffer(new(0, network.Id, kind, name) { ReadTime = readTime }));
     }
 
-    private void RefreshMatcher(ChatNetwork network) => network.Matcher = new(network.Nick, Settings.HighlightWords);
+    private void RefreshMatcher(ChatNetwork network)
+    {
+        // Ist unser Nick noch belegt, heißen wir vorübergehend "max_". Angesprochen werden wir weiter als "max".
+        var usual = network.Record.Nick;
+        var isStandIn = usual.Length > 0 && network.Nick.StartsWith(usual, StringComparison.OrdinalIgnoreCase);
+        network.Matcher = new(network.Nick, isStandIn ? Settings.HighlightWords.Append(usual) : Settings.HighlightWords);
+    }
 
     private bool IsReading(ChatBuffer buffer) => _windowActive && Active == buffer;
 

@@ -118,7 +118,7 @@ public sealed partial class IrcSession : IAsyncDisposable
             catch (Exception e) when (e is IOException or SocketException or AuthenticationException or TimeoutException
                 or ObjectDisposedException or OperationCanceledException)
             {
-                detail = e.Message;
+                detail = Describe(e);
             }
             if (_stopping || _stop.IsCancellationRequested) break;
 
@@ -132,6 +132,32 @@ public sealed partial class IrcSession : IAsyncDisposable
             catch (OperationCanceledException) { break; }
         }
         SetState(new(ConnectionState.Disconnected));
+    }
+
+    /// <summary>Die Texte von .NET sind englisch und fehlen in der Android-App ganz, dort stünde nur "net_io_readfailure".</summary>
+    private static string Describe(Exception e)
+    {
+        for (var inner = e; inner is not null; inner = inner.InnerException)
+        {
+            if (inner is SocketException socket)
+                return socket.SocketErrorCode switch
+                {
+                    // So beendet Android Verbindungen, wenn das Handy zwischen WLAN und Mobilfunk wechselt.
+                    SocketError.ConnectionAborted or SocketError.NetworkReset => "Verbindung unterbrochen, das Netz hat gewechselt oder war kurz weg",
+                    SocketError.NetworkDown or SocketError.NetworkUnreachable or SocketError.HostUnreachable => "Kein Netz oder Server nicht erreichbar",
+                    SocketError.HostNotFound or SocketError.TryAgain or SocketError.NoData => "Server nicht gefunden oder kein Netz",
+                    SocketError.ConnectionRefused => "Der Server nimmt keine Verbindung an",
+                    SocketError.ConnectionReset => "Verbindung vom Server getrennt",
+                    SocketError.TimedOut => "Zeitüberschreitung",
+                    _ => $"Verbindung unterbrochen ({socket.SocketErrorCode})",
+                };
+        }
+        return e switch
+        {
+            TimeoutException => e.Message, // von uns
+            AuthenticationException => "Verschlüsselte Verbindung (TLS) nicht möglich",
+            _ => "Verbindung unterbrochen",
+        };
     }
 
     private async Task<string> ConnectOnceAsync()
@@ -180,7 +206,7 @@ public sealed partial class IrcSession : IAsyncDisposable
         _offered.Clear();
         _batches.Clear();
         _sasl = null;
-        _registered = _joined = _capabilitiesDone = false;
+        _registered = _joined = _capabilitiesDone = _nickTaken = false;
         _pendingRequests = 0;
         _errorText = null;
         Nick = _options.Nick;

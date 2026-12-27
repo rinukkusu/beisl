@@ -20,7 +20,7 @@ public sealed partial class IrcSession
     private readonly List<string> _saslChallenge = [];
     private Queue<ISaslMechanism> _saslCandidates = new();
     private ISaslMechanism? _sasl;
-    private bool _registered, _joined, _capabilitiesDone;
+    private bool _registered, _joined, _capabilitiesDone, _nickTaken;
     private int _pendingRequests;
     private string? _errorText;
 
@@ -185,8 +185,18 @@ public sealed partial class IrcSession
             _emit(new ServerText($"{message[1]}: {message.Last}", Error: true, Reply: true));
             return;
         }
+        _nickTaken = true;
         Nick = Nick.Length < _options.Nick.Length + 3 ? Nick + "_" : _options.Nick + Random.Shared.Next(100, 10_000);
         await SendNowAsync("NICK", Nick);
+    }
+
+    /// <summary>
+    /// Nach einem Netzwechsel hält der Server unsere alte Verbindung noch eine Weile und damit auch den Nick.
+    /// Sobald sie verschwindet, holen wir ihn zurück.
+    /// </summary>
+    private void ReclaimNick(string freed)
+    {
+        if (_nickTaken && Names.Equals(freed, _options.Nick)) Send("NICK", _options.Nick);
     }
 
     // Nach dem Ende der Begrüßung sind alle Server-Eigenschaften bekannt.

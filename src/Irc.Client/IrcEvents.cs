@@ -12,7 +12,11 @@ public sealed record StateChanged(ConnectionState State, string? Detail = null, 
     string? UntrustedFingerprint = null) : IrcEvent;
 
 /// <summary>Etwas, das zeitlich in einen Verlauf gehört.</summary>
-public abstract record TimelineEvent(string Target, IrcSource From, DateTime Time) : IrcEvent;
+public abstract record TimelineEvent(string Target, IrcSource From, DateTime Time) : IrcEvent
+{
+    /// <summary>Von einem Bouncer nachgereicht, also womöglich schon bekannt.</summary>
+    public bool Replayed { get; init; }
+}
 
 public sealed record TextReceived(string Target, IrcSource From, DateTime Time, TextKind Kind, string Text, bool Own,
     string? MsgId = null, string? ReplyTo = null) : TimelineEvent(Target, From, Time);
