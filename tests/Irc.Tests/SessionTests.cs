@@ -102,6 +102,29 @@ public sealed class SessionTests : IAsyncDisposable
         WaitFor<StateChanged>(s => s.State == ConnectionState.Failed);
     }
 
+    [Theory]
+    [InlineData("sasl=* znc.in/batch")]
+    [InlineData("znc.in/batch")] // ältere Versionen
+    public async Task Znc_WithoutSasl_GetsPass(string capabilities)
+    {
+        await StartAsync(Options with { SaslUser = "max/libera", SaslPassword = "geheim" });
+        await SendAsync($":irc.znc.in CAP unknown-nick LS :batch {capabilities}");
+        Assert.Equal("CAP REQ batch", (await ExpectAsync("CAP REQ")).Replace(":", ""));
+        await SendAsync(":irc.znc.in CAP unknown-nick ACK :batch");
+        Assert.Equal("PASS max/libera:geheim", await ExpectAsync("PASS"));
+        await ExpectAsync("CAP END");
+        await SendAsync(":irc.znc.in 464 ich :Invalid Password");
+        Assert.Contains("Invalid Password", WaitFor<StateChanged>(s => s.State == ConnectionState.Failed).Detail);
+    }
+
+    [Fact]
+    public async Task Znc_PassIsNotSentWithoutTls()
+    {
+        await StartAsync(Options with { Host = "localhost.", SaslPassword = "geheim" });
+        await SendAsync(":irc.znc.in CAP unknown-nick LS :sasl=* znc.in/batch");
+        Assert.Contains("TLS", WaitFor<StateChanged>(s => s.State == ConnectionState.Failed).Detail);
+    }
+
     [Fact]
     public async Task OldServer_WithoutCapabilities_AndLatin1()
     {

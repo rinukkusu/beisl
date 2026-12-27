@@ -23,7 +23,7 @@
         }
         <fieldset>
             <legend>Anmeldung (optional)</legend>
-            <label>Konto <input @bind="_saslUser" placeholder="wie der Nick" autocomplete="off" spellcheck="false" /></label>
+            <label>Konto <input @bind="_saslUser" placeholder="wie der Nick, ZNC: benutzer/netzwerk" autocomplete="off" spellcheck="false" /></label>
             <label>Passwort <input type="password" @bind="_password" autocomplete="new-password" placeholder="@(_hasPassword ? "gespeichert, leer lassen zum Behalten" : "")" /></label>
             @if (_hasPassword)
             {

@@ -21,6 +21,7 @@ public sealed partial class IrcSession
             case "CAP": await OnCapabilityAsync(message); break;
             case "AUTHENTICATE": await OnAuthenticateAsync(message); break;
             case "903" or "902" or "904" or "905" or "906": await OnSaslResultAsync(message); break;
+            case "464" when !_registered: throw new FatalIrcException($"Anmeldung fehlgeschlagen: {message.Last}");
             case "900" or "901" or "907" or "908": break;
             case "BATCH": await OnBatchAsync(message); break;
             case "ERROR": _errorText = message.Last; break;

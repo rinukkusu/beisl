@@ -26,6 +26,12 @@ public sealed partial class IrcSession
 
     private bool WantsSasl => !string.IsNullOrEmpty(_options.SaslPassword);
 
+    /// <summary>
+    /// ZNC kann SASL nur mit einem Zusatzmodul und meldet sonst "sasl=*" oder gar nichts. Es lässt niemanden ohne Passwort herein,
+    /// darum ist PASS dort sicher. Andere Server ignorieren PASS womöglich, und wir wären unbemerkt ohne Anmeldung verbunden.
+    /// </summary>
+    private bool UsesZncLogin => WantsSasl && _offered.GetValueOrDefault("sasl", "*") == "*" && _offered.Keys.Any(c => c.StartsWith("znc.in/"));
+
     private async Task RegisterAsync()
     {
         await SendNowAsync("CAP", "LS", "302");
@@ -75,7 +81,7 @@ public sealed partial class IrcSession
     private async Task RequestCapabilitiesAsync()
     {
         var names = WantedCapabilities.Where(c => _offered.ContainsKey(c) && !HasCapability(c)).ToList();
-        if (!_registered && WantsSasl && _offered.ContainsKey("sasl")) names.Add("sasl");
+        if (!_registered && WantsSasl && !UsesZncLogin && _offered.ContainsKey("sasl")) names.Add("sasl");
         foreach (var group in names.Chunk(8)) // hält die Zeilen kurz genug
         {
             _pendingRequests++;
@@ -89,21 +95,32 @@ public sealed partial class IrcSession
         if (_registered || _capabilitiesDone || _pendingRequests > 0) return;
         _capabilitiesDone = true;
         if (!WantsSasl) { await FinishCapabilitiesAsync(); return; }
+        var user = OrDefault(_options.SaslUser, _options.Nick);
+        if (UsesZncLogin)
+        {
+            if (!MaySendPassword) throw new FatalIrcException(NeedsTls);
+            await SendNowAsync("PASS", $"{user}:{_options.SaslPassword}");
+            await FinishCapabilitiesAsync();
+            return;
+        }
         if (!HasCapability("sasl")) throw new FatalIrcException("Der Server bietet keine Anmeldung per SASL an");
 
-        var user = OrDefault(_options.SaslUser, _options.Nick);
         var offered = _offered.GetValueOrDefault("sasl", "").Split(',', StringSplitOptions.RemoveEmptyEntries);
         _saslCandidates = new();
         if (offered.Contains("SCRAM-SHA-256")) _saslCandidates.Enqueue(new SaslScramSha256(user, _options.SaslPassword!));
         if (offered.Length == 0 || offered.Contains("PLAIN"))
         {
-            // PLAIN überträgt das Passwort lesbar.
-            if (_options.Tls || IsLoopback(_options.Host)) _saslCandidates.Enqueue(new SaslPlain(user, _options.SaslPassword!));
+            if (MaySendPassword) _saslCandidates.Enqueue(new SaslPlain(user, _options.SaslPassword!));
             else if (_saslCandidates.Count == 0)
-                throw new FatalIrcException("Ohne TLS würde das Passwort lesbar übertragen. Bitte TLS einschalten.");
+                throw new FatalIrcException(NeedsTls);
         }
         if (!await TryNextSaslAsync()) throw new FatalIrcException("Kein gemeinsames SASL-Verfahren mit dem Server");
     }
+
+    private const string NeedsTls = "Ohne TLS würde das Passwort lesbar übertragen. Bitte TLS einschalten.";
+
+    /// <summary>PLAIN und PASS übertragen das Passwort lesbar.</summary>
+    private bool MaySendPassword => _options.Tls || IsLoopback(_options.Host);
 
     private static bool IsLoopback(string host) =>
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip));

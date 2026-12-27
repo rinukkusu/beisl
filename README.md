@@ -20,6 +20,7 @@ The Windows packages are not signed, so Windows SmartScreen may complain about t
 - Channel tree or tabs, nick list, highlights (words or `/regex/`), notifications, tray icon on Windows
 - History in SQLite with full text search (`meeting von:anna`), missed messages via `chathistory`
 - soju: networks, history and read state come from the bouncer
+- ZNC: works too, use `user/network` as the account and add each network on its own
 - Replies and reactions, if the server supports them
 - Link previews on click, or automatically (off by default, since the linked servers get to see your IP)
 - Themes: system, light, dark, midnight, Breeze, Nord, Solarized Light
