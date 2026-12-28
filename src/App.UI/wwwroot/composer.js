@@ -4,8 +4,13 @@ export function attach(input, entry, dotnet) {
     let cycle = null; // laufende Tab-Vervollständigung
 
     const fit = () => {
+        // Zum Messen klappt das Feld kurz zusammen. Der Rahmen behält solange seine Höhe,
+        // sonst rückt der Browser den Chat zurecht und der hält das für Scrollen.
+        entry.style.height = entry.offsetHeight + 'px';
         input.style.height = 'auto';
-        input.style.height = Math.min(input.scrollHeight + 2, 200) + 'px';
+        const height = Math.min(input.scrollHeight + 2, 200);
+        input.style.height = height + 'px';
+        entry.style.height = '';
     };
 
     function set(text, focus) {
