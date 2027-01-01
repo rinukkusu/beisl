@@ -99,6 +99,7 @@
             </select>
         </label>
         <p class="note">In der Nachricht steht dann ein Link. Jeder, der ihn kennt, kann die Datei öffnen.</p>
+        <button @onclick="OnUploads">Hochgeladene Dateien …</button>
     </section>
     <section class="updates">
         <h3>Updates</h3>
@@ -130,6 +131,7 @@
         [("system", "Wie das System"), ("light", "Hell"), ("dark", "Dunkel"), ("midnight", "Mitternacht"), ("breeze", "Breeze (KDE, wie das System)"), ("nord", "Nord"), ("solarized", "Solarized Hell")];
 
     [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnUploads { get; set; }
     private List<string> _invalid = [];
     private AppSettings S => Chat.Settings;
     private string UpdateText => $"Version {Updater.Version}. " + Updates.Step switch

@@ -1,0 +1,61 @@
+@* Löscht eine eigene Datei beim Anbieter, nach einer Rückfrage am Knopf selbst. Zeigt nichts, wenn die Datei nicht unsere ist. *@
+@implements IDisposable
+@inject FileUploads Uploads
+@if (_file is not null)
+{
+    @* Ein einziger Knopf für alle Zustände, damit er den Fokus behält und focusout ihn zurücksetzt. *@
+    <button class="delete-upload @(_asking ? "asking" : Text is null ? "cross" : "")" title="@(_asking ? null : $"{_file.Name} bei {_file.Host} löschen")"
+            aria-label="@(_asking ? null : $"{_file.Name} löschen")" aria-busy="@(_working ? "true" : null)" @onclick="ClickAsync" @onfocusout="Reset">
+        @if (_working) { @("Löscht …") }
+        else if (_asking) { @("Wirklich löschen?") }
+        else if (Text is null) { <Icon Name="close" /> }
+        else { @Text }
+    </button>
+    @if (_error is not null)
+    {
+        <small class="delete-error" role="alert">@_error</small>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public string Url { get; set; } = "";
+    /// <summary>Ohne Text steht ein kleines x da.</summary>
+    [Parameter] public string? Text { get; set; }
+
+    private UploadedFile? _file;
+    private bool _asking, _working;
+    private string? _error;
+
+    protected override void OnInitialized() => Uploads.Changed += OnChanged;
+
+    protected override void OnParametersSet()
+    {
+        _file = Uploads.FindFile(Url);
+        if (_file is null) Uploads.LookUp(Url);
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        if (_file == (_file = Uploads.FindFile(Url))) return;
+        StateHasChanged();
+    });
+
+    private async Task ClickAsync(MouseEventArgs e)
+    {
+        // Ein Doppelklick soll nicht gleich beides beantworten.
+        if (_working || e.Detail > 1 || _file is null) return;
+        _error = null;
+        if (!_asking) { _asking = true; return; }
+        _working = true;
+        try { await Uploads.DeleteAsync(_file); }
+        catch (UploadException x) { _error = x.Message; }
+        (_working, _asking) = (false, false);
+    }
+
+    private void Reset()
+    {
+        if (!_working) _asking = false;
+    }
+
+    public void Dispose() => Uploads.Changed -= OnChanged;
+}

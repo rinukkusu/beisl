@@ -46,6 +46,12 @@ window.shell = {
             dotnet.invokeMethodAsync('OpenLink', link.href);
         };
         document.addEventListener('click', openLink);
+        document.addEventListener('click', event => {
+            const field = event.target.closest?.('[data-copy]')?.parentElement.querySelector('input');
+            if (!field) return;
+            field.select();
+            document.execCommand('copy'); // geht auch dort, wo navigator.clipboard fehlt
+        });
         document.addEventListener('auxclick', openLink);
         document.addEventListener('keydown', event => {
             if (document.querySelector('dialog[open]')) return;

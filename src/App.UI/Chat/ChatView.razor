@@ -1,6 +1,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject LinkPreviews Previews
+@inject FileUploads Uploads
 
 <div class="chat @(Compact ? "compact" : "grouped")">
     <div class="scroller" @ref="_scroller" tabindex="0" role="log" aria-label="Nachrichten">
@@ -83,6 +84,8 @@
     private int _rewriteQueued;
 
     private int NewCount => _total - _seen;
+
+    protected override void OnInitialized() => Uploads.Deleted += OnFileDeleted;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -204,6 +207,14 @@
         StateHasChanged();
     }
 
+    // Ein gelöschtes Bild soll auch nicht in der Vorschau weiterleben.
+    private void OnFileDeleted(string url) => _ = InvokeAsync(() =>
+    {
+        Previews.Forget(url);
+        foreach (var id in _previews.Where(p => p.Value?.Url == url).Select(p => p.Key).ToList()) _previews[id] = null;
+        StateHasChanged();
+    });
+
     private void OnLogChanged(LogChange change)
     {
         if (change == LogChange.Rewritten) Interlocked.Exchange(ref _rewriteQueued, 1);
@@ -271,6 +282,7 @@
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        Uploads.Deleted -= OnFileDeleted;
         if (_current is not null) _current.Changed -= OnLogChanged;
         try
         {

@@ -1,0 +1,83 @@
+@* Was man hochgeladen hat, zum Ansehen und Löschen *@
+@implements IDisposable
+@inject ChatService Chat
+@inject FileUploads Uploads
+@using System.Globalization
+<Modal Title="Hochgeladene Dateien" Class="browser uploads" OnClose="OnClose">
+    @if (_error is not null)
+    {
+        <p class="warning" role="alert">@_error</p>
+    }
+    @if (_files.Count == 0)
+    {
+        <p class="note" role="status">@(_loading ? "Lädt …" : _error is null ? "Noch nichts hochgeladen." : "")</p>
+    }
+    <div class="found">
+        @foreach (var file in _files)
+        {
+            <div class="entry-row" @key="file.Url">
+                <div class="about">
+                    <span class="name"><a href="@file.Url" target="_blank" rel="noreferrer" title="@file.Url">@file.Name</a></span>
+                    <span class="subject">@file.Time.ToLocalTime().ToString("dd.MM.yyyy HH:mm", German) · @FileUploads.FormatSize(file.Size) · @(file.Views == 1 ? "1 Aufruf" : $"{file.Views.ToString("N0", German)} Aufrufe")</span>
+                </div>
+                <DeleteUpload Url="@file.Url" Text="Löschen" />
+            </div>
+        }
+    </div>
+    <details>
+        <summary>Dieselbe Liste auf einem anderen Gerät</summary>
+        <p class="note">@Host.Name führt die Liste unter diesem Schlüssel. Trag ihn dort ein, wo sie auch stehen soll. Gib ihn nicht weiter, wer ihn hat, kann deine Dateien löschen.</p>
+        <div class="key">
+            <input value="@_key" @oninput="e => _key = (string)e.Value!" aria-label="Schlüssel" placeholder="Leer lassen für einen neuen" spellcheck="false" autocomplete="off" autocapitalize="off" />
+            <button type="button" data-copy disabled="@(_key.Length == 0)">Kopieren</button>
+            <button type="button" disabled="@(_loading || _key.Trim() == Uploads.GetKey(Host))" @onclick="UseKeyAsync">@(_key.Trim().Length == 0 ? "Neu erzeugen" : "Übernehmen")</button>
+        </div>
+        @if (Uploads.GetKey(Host) is { } current && _key.Trim() != current)
+        {
+            <p class="note">Mit einem anderen Schlüssel verschwinden die bisherigen Dateien aus der Liste, online bleiben sie.</p>
+        }
+    </details>
+    <div class="actions"><button @onclick="OnClose">Schließen</button></div>
+</Modal>
+
+@code {
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private IReadOnlyList<UploadedFile> _files = [];
+    private string _key = "";
+    private string? _error;
+    private bool _loading;
+
+    private IFileHost Host => Uploads.Find(Chat.Settings.FileHost) ?? Uploads.Hosts[0];
+
+    protected override Task OnInitializedAsync()
+    {
+        Uploads.Changed += OnChanged;
+        (_files, _key) = (Uploads.Files, Uploads.GetOrCreateKey(Host));
+        return TryAsync(() => Uploads.LoadAsync());
+    }
+
+    private Task UseKeyAsync() => TryAsync(async () =>
+    {
+        await Uploads.UseKeyAsync(Host, _key);
+        _key = Uploads.GetOrCreateKey(Host); // evtl. neu erzeugt oder zurechtgerückt
+    });
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        (_loading, _error) = (true, null);
+        try { await action(); }
+        catch (UploadException e) { _error = e.Message; }
+        _loading = false;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        _files = Uploads.Files;
+        StateHasChanged();
+    });
+
+    public void Dispose() => Uploads.Changed -= OnChanged;
+}

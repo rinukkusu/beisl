@@ -103,7 +103,8 @@
     {
         case Dialog.AddNetwork: <NetworkDialog OnClose="CloseDialog" /> break;
         case Dialog.EditNetwork: <NetworkDialog Network="_editing" OnClose="CloseDialog" /> break;
-        case Dialog.Settings: <SettingsDialog OnClose="CloseDialog" /> break;
+        case Dialog.Settings: <SettingsDialog OnClose="CloseDialog" OnUploads="() => _dialog = Dialog.Uploads" /> break;
+        case Dialog.Uploads: <UploadsDialog OnClose="CloseDialog" /> break;
         case Dialog.Switch: <QuickSwitcher OnClose="CloseDialog" /> break;
         case Dialog.Browse:
             <ChannelBrowser @key="_browsing" Network="_browsing!" Touch="_touch" OnPick="PickChannel" OnClose="CloseDialog" />
@@ -117,7 +118,7 @@
 </div>
 
 @code {
-    private enum Dialog { None, AddNetwork, EditNetwork, Settings, Switch, Search, Info, Browse }
+    private enum Dialog { None, AddNetwork, EditNetwork, Settings, Switch, Search, Info, Browse, Uploads }
     private static readonly TimeSpan RefreshDelay = TimeSpan.FromMilliseconds(40);
 
     private ChatView? _chat;

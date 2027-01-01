@@ -1,5 +1,5 @@
 @implements IDisposable
-@inject ChatService Chat
+@inject FileUploads Uploads
 @foreach (var upload in _uploads.Where(u => u.Buffer == Buffer))
 {
     <div class="hint upload" role="@(upload.Error is null ? "status" : "alert")" @key="upload">
@@ -64,7 +64,7 @@
         return ask ? Task.CompletedTask : StartAsync(upload);
     }
 
-    /// <summary>Nach dem Senden gibt es nichts mehr zurückzunehmen.</summary>
+    /// <summary>Nach dem Senden löscht das x neben dem Link.</summary>
     public void OnSent()
     {
         _uploads.RemoveAll(u => u.Buffer == Buffer && u.State == State.Done);
@@ -82,7 +82,7 @@
             foreach (var file in upload.Files)
             {
                 var (offset, size) = (before, file.Size);
-                var done = await FileUploads.UploadAsync(upload.Host, file.Name, size, async c => await file.Content.OpenReadStreamAsync(size, c),
+                var done = await Uploads.UploadAsync(upload.Host, file.Name, size, async c => await file.Content.OpenReadStreamAsync(size, c),
                     part => Report(upload, (offset + part * size) / total), cancel);
                 upload.Uploaded.Add(done);
                 before += size;
@@ -111,7 +111,7 @@
         {
             foreach (var file in upload.Uploaded.ToList())
             {
-                await FileUploads.DeleteAsync(upload.Host, file, upload.Stop.Token);
+                await Uploads.DeleteAsync(file, upload.Stop.Token);
                 upload.Uploaded.Remove(file);
                 if (OnDeleted is not null) await OnDeleted(upload.Buffer, file.Url);
             }

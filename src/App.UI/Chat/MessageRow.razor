@@ -135,6 +135,10 @@
             }
             builder.AddContent(7, span.Text);
             builder.CloseElement();
+            if (!Message.Own || span.Url is null) continue;
+            builder.OpenComponent<DeleteUpload>(8);
+            builder.AddComponentParameter(9, nameof(DeleteUpload.Url), span.Url);
+            builder.CloseComponent();
         }
     };
 

@@ -22,5 +22,7 @@ public sealed record AppSettings
     public bool StayConnected { get; init; } = true;
     /// <summary>Name des Anbieters für Dateien, leer schaltet das Hochladen ab.</summary>
     public string FileHost { get; init; } = "ohw.tf";
+    /// <summary>Je Anbieter der selbst erzeugte Schlüssel, unter dem er die eigenen Dateien führt. Wer ihn hat, kann sie auflisten und löschen.</summary>
+    public IReadOnlyDictionary<string, string> FileKeys { get; init; } = new Dictionary<string, string>();
     public bool AutoUpdate { get; init; } = true;
 }

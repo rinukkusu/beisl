@@ -23,7 +23,7 @@ The Windows packages are not signed, so Windows SmartScreen may complain about t
 - ZNC: works too, use `user/network` as the account and add each network on its own. With more than one device set `AutoClearChanBuffer` and `AutoClearQueryBuffer` to `false`, otherwise ZNC only keeps messages while nobody is connected - Beisl skips what it already knows.
 - Info cards for people and channels, with what the server, NickServ and ChanServ know (right click or tap on a nick, click on the channel title)
 - Channel list of a server with filter and sorting, also fine with thousands of channels
-- Send files and pictures: attach, paste or drop them, Beisl uploads them to [ohw.tf](https://ohw.tf) and puts the link into your message. Anyone with the link can open the file, so pasting and dropping asks first. You can turn uploads off in the settings.
+- Send files and pictures: attach, paste or drop them, Beisl uploads them to [ohw.tf](https://ohw.tf) and puts the link into your message. Anyone with the link can open the file, so pasting and dropping asks first. A small x next to your link deletes the file again, and the settings have a list of everything you uploaded. ohw.tf keeps that list under a key that Beisl makes up, something like `flinker-blauer-dachs-4821` - enter it on your other devices to see the same list there. You can turn uploads off in the settings.
 - Replies and reactions, if the server supports them
 - Link previews on click, or automatically (off by default, since the linked servers get to see your IP)
 - Themes: system, light, dark, midnight, Breeze, Nord, Solarized Light

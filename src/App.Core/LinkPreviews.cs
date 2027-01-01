@@ -57,6 +57,12 @@ public sealed partial class LinkPreviews : IDisposable
         }
     }
 
+    /// <summary>Das Ziel gibt es nicht mehr.</summary>
+    public void Forget(string url)
+    {
+        lock (_cache) _cache.Remove(url);
+    }
+
     private async Task<LinkPreview?> LoadAsync(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return null;

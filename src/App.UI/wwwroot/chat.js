@@ -11,6 +11,7 @@ export function attach(scroller, list, actions, dotnet) {
     let anchor = null;      // { row, top } relativ zum Listenanfang
     let lastTop = 0;
     let height = 0;
+    let content = 0;
     let jump = null;
 
     const num = key => Number(list.dataset[key]);
@@ -34,6 +35,7 @@ export function attach(scroller, list, actions, dotnet) {
         anchor = row && { row, top: topOf(row) };
         lastTop = scroller.scrollTop;
         height = scroller.clientHeight;
+        content = scroller.scrollHeight;
     }
 
     function restore() {
@@ -101,8 +103,8 @@ export function attach(scroller, list, actions, dotnet) {
     }
 
     function onScroll() {
-        // Das Fenster wurde kleiner oder größer, niemand hat gescrollt.
-        if (scroller.clientHeight !== height) { settle(); return; }
+        // Das Fenster oder der Inhalt (ein Bild ist fertig) wurde kleiner oder größer, niemand hat gescrollt.
+        if (scroller.clientHeight !== height || scroller.scrollHeight !== content) { settle(); return; }
         remember();
         schedulePreviews();
         setFollowing(!selecting && atBottom() && num('end') === num('total'));

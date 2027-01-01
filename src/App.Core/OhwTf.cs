@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Globalization;
+using System.Net.Http.Headers;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
@@ -21,7 +22,9 @@ public sealed class OhwTf(string site = "https://ohw.tf") : IFileHost
     public string Name => "ohw.tf";
     public long MaxBytes => 50 * 1024 * 1024;
 
-    public async Task<UploadedFile> UploadAsync(string fileName, Stream content, CancellationToken cancel)
+    public bool IsLink(string url) => url.StartsWith(site + "/f/", StringComparison.Ordinal);
+
+    public async Task<UploadedFile> UploadAsync(string fileName, Stream content, string key, CancellationToken cancel)
     {
         using var challenge = await ReadAsync(await _http.GetAsync(site + "/api/challenge", cancel), cancel);
         var data = challenge.RootElement.GetProperty("data");
@@ -38,17 +41,38 @@ public sealed class OhwTf(string site = "https://ohw.tf") : IFileHost
             { new StringContent(nonce.ToString(CultureInfo.InvariantCulture)), "nonce" },
             { new StreamContent(content), "file", fileName },
         };
-        using var result = await ReadAsync(await _http.PostAsync(site + "/api/files", form, cancel), cancel);
-        var file = result.RootElement.GetProperty("data");
+        using var result = await ReadAsync(await SendAsync(HttpMethod.Post, "", key, cancel, form), cancel);
+        var file = ReadFile(result.RootElement.GetProperty("data"));
         // Der Link landet in einer Nachricht, darum nichts anderes als eine Webadresse annehmen.
-        if (file.GetProperty("url").GetString() is not { } url || !Updater.IsSecure(url)) throw new UploadException("Die Antwort von ohw.tf ist unverständlich");
-        return new(url, $"{Uri.EscapeDataString(file.GetProperty("name").GetString()!)}?token={Uri.EscapeDataString(file.GetProperty("deletionToken").GetString()!)}");
+        return Updater.IsSecure(file.Url) ? file : throw new UploadException("Die Antwort von ohw.tf ist unverständlich");
     }
 
-    public async Task DeleteAsync(UploadedFile file, CancellationToken cancel) =>
-        (await ReadAsync(await _http.DeleteAsync($"{site}/api/files/{file.DeleteKey}", cancel), cancel, missingIsFine: true)).Dispose();
+    public async Task<IReadOnlyList<UploadedFile>> ListAsync(string key, CancellationToken cancel)
+    {
+        using var result = await ReadAsync(await SendAsync(HttpMethod.Get, "", key, cancel), cancel,
+            denied: "ohw.tf nimmt diesen Schlüssel nicht. Er hat mindestens 16 Zeichen, nur Buchstaben, Ziffern, _ und -");
+        // Die Adressen werden zu Links, darum gilt hier dasselbe wie beim Hochladen.
+        return [.. result.RootElement.GetProperty("data").EnumerateArray().Select(ReadFile).Where(f => Updater.IsSecure(f.Url))];
+    }
 
-    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response, CancellationToken cancel, bool missingIsFine = false)
+    public async Task DeleteAsync(UploadedFile file, string key, CancellationToken cancel) =>
+        (await ReadAsync(await SendAsync(HttpMethod.Delete, "/" + Uri.EscapeDataString(file.Id), key, cancel), cancel, missingIsFine: true)).Dispose();
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string key, CancellationToken cancel, HttpContent? content = null)
+    {
+        using var request = new HttpRequestMessage(method, site + "/api/files" + path) { Content = content };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        return await _http.SendAsync(request, cancel);
+    }
+
+    private UploadedFile ReadFile(JsonElement file)
+    {
+        var id = file.GetProperty("name").GetString()!;
+        return new(Name, id, file.GetProperty("url").GetString() ?? "", file.GetProperty("originalName").GetString() ?? id,
+            file.GetProperty("size").GetInt64(), file.GetProperty("createdOn").GetDateTime().ToUniversalTime(), file.GetProperty("viewCount").GetInt64());
+    }
+
+    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response, CancellationToken cancel, bool missingIsFine = false, string denied = "ohw.tf lässt das nicht zu")
     {
         using (response)
         {
@@ -61,7 +85,7 @@ public sealed class OhwTf(string site = "https://ohw.tf") : IFileHost
                 json.Dispose();
                 throw new UploadException(status switch
                 {
-                    3 => "ohw.tf lässt das nicht zu",
+                    3 => denied,
                     6 => "Hat zu lange gedauert, versuch es noch einmal",
                     7 => "Für diese Stunde waren das genug Dateien, ohw.tf nimmt erst später wieder welche",
                     8 => "Die Datei ist zu groß für ohw.tf",
