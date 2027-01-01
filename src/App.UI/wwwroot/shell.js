@@ -3,8 +3,9 @@ window.shell = {
     showModal(dialog) {
         dialog.showModal();
         // Auf Touchgeräten ginge sonst sofort die Tastatur auf.
-        if (this.touch()) { dialog.tabIndex = -1; dialog.focus(); }
-        else dialog.querySelector('[data-focus], input:not([type=checkbox]), select, button')?.focus();
+        const first = this.touch() ? null : dialog.querySelector('[data-focus]') ?? dialog.querySelector('input:not([type=checkbox], [type=radio])');
+        if (!first) dialog.tabIndex = -1;
+        (first ?? dialog).focus();
         dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
     },
 

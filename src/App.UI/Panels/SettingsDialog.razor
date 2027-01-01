@@ -1,147 +1,257 @@
+@* Alles gilt sofort, darum gibt es kein Speichern und kein Abbrechen. *@
 @inject ChatService Chat
 @inject FileUploads Uploads
 @inject Updater Updates
 @inject IDesktop Desktop
 @implements IDisposable
-<Modal Title="Einstellungen" OnClose="OnClose">
-    <section>
-        <h3>Darstellung</h3>
-        <label>Theme
-            <select value="@S.Theme" @onchange="e => Set(S with { Theme = (string)e.Value! })">
-                @foreach (var (id, name) in Themes)
-                {
-                    <option value="@id">@name</option>
-                }
-            </select>
-        </label>
-        <label>Channel-Liste
-            <select value="@S.Layout" @onchange="e => Set(S with { Layout = Enum.Parse<ChannelListLayout>((string)e.Value!) })">
-                <option value="@ChannelListLayout.Tree">@(Desktop.Mobile is null ? "Baum links" : "Baum zum Aufklappen")</option>
-                <option value="@ChannelListLayout.Tabs">Tabs oben</option>
-            </select>
-        </label>
-        <label>Nachrichten
-            <select value="@(S.Compact ? "1" : "0")" @onchange="@(e => Set(S with { Compact = (string)e.Value! == "1" }))">
-                <option value="0">Gruppiert</option>
-                <option value="1">Kompakt</option>
-            </select>
-        </label>
-        <label>Schriftgröße
-            <input type="number" min="11" max="22" class="short" value="@S.FontSize"
-                   @onchange="e => { if (int.TryParse((string)e.Value!, out var size)) Set(S with { FontSize = Math.Clamp(size, 11, 22) }); }" />
-        </label>
-        @if (Desktop.Mobile is null)
-        {
-            <label class="check"><input type="checkbox" checked="@S.ShowMembers" @onchange="e => Set(S with { ShowMembers = (bool)e.Value! })" /> Nickliste anzeigen</label>
-        }
-    </section>
-    <section>
-        <h3>Hervorhebungen</h3>
-        <label class="stacked">Zusätzlich zu deinem Nick, ein Eintrag pro Zeile
-            <textarea rows="4" spellcheck="false" placeholder="@("projektname\n/release \\d+/")" @onchange="SetWords">@string.Join('\n', S.HighlightWords)</textarea>
-        </label>
-        <p class="note">Zwischen Schrägstrichen steht ein regulärer Ausdruck.</p>
-        @if (_invalid.Count > 0)
-        {
-            <p class="warning" role="alert">Ungültig und ohne Wirkung: @string.Join(", ", _invalid)</p>
-        }
-    </section>
-    <section>
-        <h3>Benachrichtigungen</h3>
-        <label>Melden
-            <select value="@S.Notify" @onchange="e => Set(S with { Notify = Enum.Parse<NotifyMode>((string)e.Value!) })">
-                <option value="@NotifyMode.MentionsAndPrivate">Hervorhebungen und private Nachrichten</option>
-                <option value="@NotifyMode.Everything">Alles</option>
-                <option value="@NotifyMode.Nothing">Nichts</option>
-            </select>
-        </label>
-        @if (Desktop.HasTray)
-        {
-            <label class="check"><input type="checkbox" checked="@S.KeepRunning" @onchange="e => Set(S with { KeepRunning = (bool)e.Value! })" /> Beim Schließen neben der Uhr weiterlaufen</label>
-        }
-    </section>
-    @if (Desktop.Mobile is { } mobile)
-    {
-        @if (!mobile.MayNotify)
-        {
-            <div class="update-state">
-                <span class="warning">Android blockiert Benachrichtigungen von Beisl.</span>
-                <button @onclick="mobile.OpenNotificationSettings">Erlauben …</button>
-            </div>
-        }
-        <section class="background">
-            <h3>Im Hintergrund</h3>
-            <label class="check"><input type="checkbox" checked="@S.StayConnected" @onchange="e => Set(S with { StayConnected = (bool)e.Value! })" /> Verbunden bleiben</label>
-            @if (S.StayConnected && !mobile.MayRunInBackground)
+<Modal Title="Einstellungen" Class="preferences" OnClose="OnClose">
+    <div class="pages">
+        <div class="page-tabs" role="tablist" aria-label="Bereiche" @onkeydown="MoveAsync">
+            @foreach (var (tab, text, icon) in Pages)
             {
-                <div class="update-state">
-                    <span>Android darf die Verbindung im Ruhezustand kappen.</span>
-                    <button @onclick="mobile.AskToRunInBackground">Ausnahme erlauben …</button>
-                </div>
+                <button type="button" role="tab" id="tab-@tab" aria-controls="page" aria-selected="@(tab == Page ? "true" : "false")" tabindex="@(tab == Page ? 0 : -1)"
+                        data-focus="@(tab == Page)" @ref="_tabs[(int)tab]" @onclick="() => PageChanged.InvokeAsync(tab)">
+                    <Icon Name="@icon" /><span>@text</span>
+                </button>
             }
-            <p class="note">Braucht etwas Akku. Mit einem Bouncer wie soju verpasst du auch ohne nichts, bekommst dann aber keine Benachrichtigungen.</p>
+        </div>
+        <div class="page" role="tabpanel" id="page" aria-labelledby="tab-@Page" @key="Page">
+            @switch (Page)
+            {
+                case SettingsPage.Look: @Look break;
+                case SettingsPage.Networks: @NetworkPage break;
+                case SettingsPage.Alerts: @Alerts break;
+                case SettingsPage.Files: @Files break;
+                case SettingsPage.System: @SystemPage break;
+            }
+        </div>
+    </div>
+</Modal>
+
+@code {
+    private RenderFragment Look => @<text>
+        <section>
+            <h3>Theme</h3>
+            <div class="themes" role="radiogroup" aria-label="Theme">
+                @foreach (var (id, name, both) in Themes)
+                {
+                    <label title="@(both ? "Hell oder dunkel, wie im System eingestellt" : null)">
+                        <input type="radio" name="theme" checked="@(S.Theme == id)" @onchange="() => Set(S with { Theme = id })" />
+                        <span class="swatches" aria-hidden="true">
+                            <span class="swatch @(both ? "light" : "")" data-theme="@id"><i></i><i></i><i></i></span>
+                            @if (both) { <span class="swatch dark" data-theme="@id"><i></i><i></i><i></i></span> }
+                        </span>
+                        <span>@name</span>
+                    </label>
+                }
+            </div>
         </section>
-    }
-    <section>
-        <h3>Linkvorschauen</h3>
-        <label class="check"><input type="checkbox" checked="@S.LinkPreviews" @onchange="e => Set(S with { LinkPreviews = (bool)e.Value! })" /> Vorschauen automatisch laden</label>
-        <p class="note">Die verlinkten Server sehen dabei deine IP-Adresse. Ohne Automatik lädst du sie einzeln über „Vorschau“ an der Nachricht.</p>
-    </section>
-    <section>
-        <h3>Dateien</h3>
-        <label>Hochladen über
-            <select value="@(Uploads.Find(S.FileHost)?.Name ?? "")" @onchange="e => Set(S with { FileHost = (string)e.Value! })">
-                @foreach (var host in Uploads.Hosts)
+        <section>
+            <h3>Fenster</h3>
+            <div class="group">
+                <Setting Title="Channels" Group="true">
+                    <Choice T="ChannelListLayout" Label="Channels" Value="S.Layout" ValueChanged="v => Set(S with { Layout = v })" Options="Layouts" />
+                </Setting>
+                @if (Desktop.Mobile is null)
                 {
-                    <option value="@host.Name">@host.Name (bis @FileUploads.FormatSize(host.MaxBytes))</option>
+                    <Setting Title="Nickliste" Note="Wer im Channel ist, rechts neben dem Chat">@Switch(S.ShowMembers, on => S with { ShowMembers = on })</Setting>
                 }
-                <option value="">Nicht hochladen</option>
-            </select>
-        </label>
-        <p class="note">In der Nachricht steht dann ein Link. Jeder, der ihn kennt, kann die Datei öffnen.</p>
-        <button @onclick="OnUploads">Hochgeladene Dateien …</button>
-    </section>
-    <section class="updates">
-        <h3>Updates</h3>
-        @if (Updates.IsAvailable)
+            </div>
+        </section>
+        <section>
+            <h3>Nachrichten</h3>
+            <div class="group">
+                <Setting Title="Anordnung" Note="@(S.Compact ? "Nick und Text in einer Zeile" : "Aufeinanderfolgende Nachrichten unter einem Nick")" Group="true">
+                    <Choice T="bool" Label="Anordnung" Value="S.Compact" ValueChanged="v => Set(S with { Compact = v })" Options="Arrangements" />
+                </Setting>
+                <Setting Title="Schriftgröße" Group="true">
+                    <div class="stepper">
+                        <button type="button" aria-label="Kleiner" disabled="@(S.FontSize <= MinFont)" @onclick="() => Set(S with { FontSize = S.FontSize - 1 })">−</button>
+                        <output aria-live="polite">@S.FontSize</output>
+                        <button type="button" aria-label="Größer" disabled="@(S.FontSize >= MaxFont)" @onclick="() => Set(S with { FontSize = S.FontSize + 1 })">+</button>
+                    </div>
+                </Setting>
+                <Setting Title="Vorschau zu Links" Note="Lädt Bild und Titel von selbst. Die verlinkten Server sehen dabei deine IP-Adresse. Ausgeschaltet holst du sie einzeln über „Vorschau“ an der Nachricht.">@Switch(S.LinkPreviews, on => S with { LinkPreviews = on })</Setting>
+            </div>
+        </section>
+    </text>;
+
+    private RenderFragment NetworkPage => @<section>
+        <h3>Deine Netzwerke</h3>
+        @if (!Chat.Networks.IsEmpty)
         {
-            <label class="check"><input type="checkbox" checked="@S.AutoUpdate" @onchange="e => Set(S with { AutoUpdate = (bool)e.Value! })" /> Automatisch suchen und herunterladen</label>
-            <div class="update-state">
-                <span role="status">@UpdateText</span>
-                @if (Updates.Step == UpdateStep.Ready)
+            <div class="group">
+                @foreach (var network in Chat.Networks)
                 {
-                    <button @onclick="() => Updates.ApplyAsync(Desktop.Quit)">@(Updates.NeedsExit ? "Neu starten" : "Installieren")</button>
-                }
-                else
-                {
-                    <button disabled="@(Updates.Step is UpdateStep.Checking or UpdateStep.Downloading)" @onclick="Updates.CheckAsync">@(Updates.Step == UpdateStep.Available ? "Herunterladen" : "Jetzt suchen")</button>
+                    <div class="setting" @key="network.Id">
+                        <span class="state @network.State.State.ToString().ToLowerInvariant()" aria-hidden="true"></span>
+                        <span class="what">@network.Name <small>@Describe(network)</small></span>
+                        @if (network.Record.ParentId is null)
+                        {
+                            <button type="button" aria-label="@network.Name bearbeiten" @onclick="() => OnEditNetwork.InvokeAsync(network)">Bearbeiten</button>
+                        }
+                    </div>
                 }
             </div>
         }
         else
         {
-            <p class="note">Version @Updater.Version, ohne automatische Updates.</p>
+            <p class="note">Noch keines eingerichtet.</p>
         }
-    </section>
-    <div class="actions"><button class="primary" @onclick="OnClose">Fertig</button></div>
-</Modal>
+        <button type="button" class="@(Chat.Networks.IsEmpty ? "primary" : "")" @onclick="OnAddNetwork">Netzwerk hinzufügen</button>
+    </section>;
 
-@code {
-    private static readonly (string, string)[] Themes =
-        [("system", "Wie das System"), ("light", "Hell"), ("dark", "Dunkel"), ("midnight", "Mitternacht"), ("breeze", "Breeze (KDE, wie das System)"), ("nord", "Nord"), ("solarized", "Solarized Hell")];
+    private RenderFragment Alerts => @<text>
+        <section>
+            <h3>Benachrichtigungen</h3>
+            @if (Desktop.Mobile is { MayNotify: false } mobile)
+            {
+                <div class="group alert">
+                    <Setting Title="Android blockiert Benachrichtigungen von Beisl" Group="true"><button type="button" @onclick="mobile.OpenNotificationSettings">Erlauben …</button></Setting>
+                </div>
+            }
+            <div class="group">
+                <Choice T="NotifyMode" Class="rows" Label="Benachrichtigungen" Value="S.Notify" ValueChanged="v => Set(S with { Notify = v })" Options="NotifyModes" />
+            </div>
+            @if (S.Notify != NotifyMode.Nothing)
+            {
+                <p class="note">Für einzelne Channels stellst du das im Menü neben ihrem Namen um.</p>
+            }
+        </section>
+        <section>
+            <h3>Hervorhebungen</h3>
+            <label class="stacked">Außer deinem Nick auch diese Wörter, eines pro Zeile
+                <textarea rows="4" spellcheck="false" placeholder="@("projektname\n/release \\d+/")" @onchange="SetWords">@string.Join('\n', S.HighlightWords)</textarea>
+            </label>
+            @if (_invalid.Count > 0)
+            {
+                <p class="warning" role="alert">Ungültig und ohne Wirkung: @string.Join(", ", _invalid)</p>
+            }
+            <p class="note">Was zwischen Schrägstrichen steht, gilt als regulärer Ausdruck.</p>
+        </section>
+    </text>;
 
+    private RenderFragment Files => @<text>
+        <section>
+            <h3>Hochladen</h3>
+            <div class="group">
+                <Setting Title="Anbieter" Note="In der Nachricht steht dann ein Link. Jeder, der ihn kennt, kann die Datei öffnen.">
+                    <select value="@(Uploads.Find(S.FileHost)?.Name ?? "")" @onchange="e => Set(S with { FileHost = (string)e.Value! })">
+                        @foreach (var host in Uploads.Hosts)
+                        {
+                            <option value="@host.Name">@host.Name (bis @FileUploads.FormatSize(host.MaxBytes))</option>
+                        }
+                        <option value="">Nicht hochladen</option>
+                    </select>
+                </Setting>
+            </div>
+        </section>
+        <UploadsPanel />
+    </text>;
+
+    private RenderFragment SystemPage => @<text>
+        @if (Desktop.Mobile is { } mobile)
+        {
+            <section class="background">
+                <h3>Im Hintergrund</h3>
+                <div class="group">
+                    <Setting Title="Verbunden bleiben" Note="Braucht etwas Akku. Mit einem Bouncer wie soju verpasst du auch ohne nichts, bekommst dann aber keine Benachrichtigungen.">@Switch(S.StayConnected, on => S with { StayConnected = on })</Setting>
+                    @if (S.StayConnected && !mobile.MayRunInBackground)
+                    {
+                        <Setting Title="Ruhezustand" Note="Android darf die Verbindung derzeit kappen." Group="true"><button type="button" @onclick="mobile.AskToRunInBackground">Ausnahme erlauben …</button></Setting>
+                    }
+                </div>
+            </section>
+        }
+        else if (Desktop.HasTray)
+        {
+            <section>
+                <h3>Im Hintergrund</h3>
+                <div class="group">
+                    <Setting Title="Nach dem Schließen weiterlaufen" Note="Beisl bleibt neben der Uhr und meldet sich bei neuen Nachrichten.">@Switch(S.KeepRunning, on => S with { KeepRunning = on })</Setting>
+                </div>
+            </section>
+        }
+        <section class="updates">
+            <h3>Updates</h3>
+            <div class="group">
+                @if (Updates.IsAvailable)
+                {
+                    <div class="setting">
+                        <span class="what">Version @Updater.Version <small role="status">@UpdateText</small></span>
+                        @if (Updates.Step == UpdateStep.Ready)
+                        {
+                            <button type="button" class="primary" @onclick="() => Updates.ApplyAsync(Desktop.Quit)">@(Updates.NeedsExit ? "Neu starten" : "Installieren")</button>
+                        }
+                        else
+                        {
+                            <button type="button" disabled="@(Updates.Step is UpdateStep.Checking or UpdateStep.Downloading)" @onclick="Updates.CheckAsync">@(Updates.Step == UpdateStep.Available ? "Herunterladen" : "Jetzt suchen")</button>
+                        }
+                    </div>
+                    <Setting Title="Automatisch suchen und herunterladen">@Switch(S.AutoUpdate, on => S with { AutoUpdate = on })</Setting>
+                }
+                else
+                {
+                    <Setting Title="@("Version " + Updater.Version)" Note="Ohne automatische Updates" Group="true" />
+                }
+            </div>
+        </section>
+        @if (Desktop.Mobile is null)
+        {
+            <section>
+                <h3>Tastenkürzel</h3>
+                <dl class="keys">
+                    @foreach (var (keys, what) in Shortcuts)
+                    {
+                        <dt>@foreach (var key in keys.Split(' ')) { <kbd>@key</kbd> }</dt>
+                        <dd>@what</dd>
+                    }
+                </dl>
+            </section>
+        }
+    </text>;
+
+    private RenderFragment Switch(bool on, Func<bool, AppSettings> change) =>
+        @<input type="checkbox" role="switch" class="switch" checked="@on" @onchange="e => Set(change((bool)e.Value!))" />;
+
+    private const int MinFont = 11, MaxFont = 22;
+    private static readonly (SettingsPage Page, string Text, string Icon)[] Pages =
+        [(SettingsPage.Look, "Aussehen", "look"), (SettingsPage.Networks, "Netzwerke", "network"), (SettingsPage.Alerts, "Meldungen", "bell"), (SettingsPage.Files, "Dateien", "attach"), (SettingsPage.System, "System", "settings")];
+    private static readonly (string Id, string Name, bool Both)[] Themes =
+        [("system", "Wie System", true), ("light", "Hell", false), ("dark", "Dunkel", false), ("midnight", "Mitternacht", false), ("breeze", "Breeze", true), ("nord", "Nord", false), ("solarized", "Solarized", false)];
+    private static readonly (bool, string, string?)[] Arrangements = [(false, "Gruppiert", null), (true, "Kompakt", null)];
+    private static readonly (NotifyMode, string, string?)[] NotifyModes =
+    [
+        (NotifyMode.MentionsAndPrivate, "Erwähnungen und private Nachrichten", "Dein Nick, deine Hervorhebungen und alles, was nur an dich geht"),
+        (NotifyMode.Everything, "Alle Nachrichten", "Außer in stummen Channels"),
+        (NotifyMode.Nothing, "Keine", "In der Channel-Liste siehst du trotzdem, was neu ist"),
+    ];
+    private static readonly (string Keys, string What)[] Shortcuts =
+    [
+        ("Strg K", "Zu einem Channel oder einer Person springen"), ("Strg F", "In diesem Channel suchen"), ("Strg Umschalt F", "Überall suchen"),
+        ("Alt ↑ ↓", "Voriger oder nächster Channel"), ("Alt Umschalt ↓", "Nächster mit Ungelesenem"), ("Alt 1–9", "Direkt zu einem Channel"), ("Strg ,", "Einstellungen"),
+    ];
+
+    [Parameter] public SettingsPage Page { get; set; }
+    [Parameter] public EventCallback<SettingsPage> PageChanged { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
-    [Parameter] public EventCallback OnUploads { get; set; }
+    [Parameter] public EventCallback OnAddNetwork { get; set; }
+    [Parameter] public EventCallback<ChatNetwork> OnEditNetwork { get; set; }
+
+    private readonly ElementReference[] _tabs = new ElementReference[Pages.Length];
     private List<string> _invalid = [];
+
     private AppSettings S => Chat.Settings;
-    private string UpdateText => $"Version {Updater.Version}. " + Updates.Step switch
+    private (ChannelListLayout, string, string?)[] Layouts =>
+        [(ChannelListLayout.Tree, Desktop.Mobile is null ? "Liste links" : "Ausklappbar", null), (ChannelListLayout.Tabs, "Tabs oben", null)];
+    private string UpdateText => Updates.Step switch
     {
         UpdateStep.Checking => "Sucht …",
-        UpdateStep.Available => $"{Updates.NewVersion} gibt es schon.",
+        UpdateStep.Available => $"{Updates.NewVersion} gibt es schon",
         UpdateStep.Downloading => $"Lädt {Updates.NewVersion} …",
-        UpdateStep.Ready => $"{Updates.NewVersion} ist bereit.",
-        UpdateStep.UpToDate => "Das ist die neueste.",
-        UpdateStep.Failed => "Die Suche hat nicht geklappt.",
+        UpdateStep.Ready => $"{Updates.NewVersion} ist bereit",
+        UpdateStep.UpToDate => "Das ist die neueste",
+        UpdateStep.Failed => "Die Suche hat nicht geklappt",
         _ => "",
     };
 
@@ -160,6 +270,21 @@
     private void Refresh() => _ = InvokeAsync(StateHasChanged);
 
     private void Set(AppSettings settings) => Chat.UpdateSettings(settings);
+
+    private async Task MoveAsync(KeyboardEventArgs e)
+    {
+        var step = e.Key switch { "ArrowDown" or "ArrowRight" => 1, "ArrowUp" or "ArrowLeft" => -1, _ => 0 };
+        if (step == 0) return;
+        var page = (SettingsPage)(((int)Page + step + Pages.Length) % Pages.Length);
+        await PageChanged.InvokeAsync(page);
+        await _tabs[(int)page].FocusAsync();
+    }
+
+    private string Describe(ChatNetwork network)
+    {
+        var state = ChannelList.StateText(network);
+        return network.Record.ParentId is { } parent ? $"Über {Chat.Networks.FirstOrDefault(n => n.Id == parent)?.Name ?? "den Bouncer"} · {state}" : $"{network.Record.Host} · {state}";
+    }
 
     private void SetWords(ChangeEventArgs e)
     {

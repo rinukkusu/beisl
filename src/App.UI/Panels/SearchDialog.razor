@@ -1,9 +1,9 @@
 @inject ChatService Chat
 <Modal Class="palette search" OnClose="OnClose">
-    <input data-focus value="@_text" @oninput="e => SearchAsync((string)e.Value!)" @onkeydown="OnKey" placeholder="Suchen, z. B. treffen von:anna" aria-label="Suche" spellcheck="false" />
+    <input data-focus value="@_text" @oninput="e => SearchAsync((string)e.Value!)" @onkeydown="OnKey" placeholder="Suchen" aria-label="Suche" spellcheck="false" />
     @if (Buffer is { Kind: not BufferKind.Server })
     {
-        <label class="check"><input type="checkbox" checked="@_everywhere" @onchange="e => { _everywhere = (bool)e.Value!; return SearchAsync(_text); }" /> In allen Channels suchen</label>
+        <Choice T="bool" Label="Wo suchen" Value="_everywhere" ValueChanged="v => { _everywhere = v; return SearchAsync(_text); }" Options="@([(false, Buffer.Name, null), (true, "Überall", null)])" />
     }
     <div class="results">
         @foreach (var result in _results)
@@ -12,6 +12,10 @@
                 <small>@result.Buffer.Name · @result.Message.Time.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</small>
                 <span><b class="nick" style="--h:@MessageRow.NickHue(result.Message.Nick)">@result.Message.Nick</b> @Marked(PlainText.Strip(result.Message.Text))</span>
             </button>
+        }
+        @if (!_done)
+        {
+            <p class="note">Mit <b>von:anna</b> findest du nur, was anna geschrieben hat.</p>
         }
         @if (_done && _results.Count == 0)
         {

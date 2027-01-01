@@ -5,8 +5,8 @@
 @inject IJSRuntime JS
 @{ var active = Chat.Active; var tabs = S.Layout == ChannelListLayout.Tabs; var members = _overlay ? _membersOpen : S.ShowMembers; }
 <div class="app @(tabs ? "with-tabs" : "with-tree") @(_touch ? "touch" : "") @(_drawer ? "drawer-open" : "") @(_membersOpen ? "members-open" : "")" data-theme="@S.Theme" style="--font-size:@(S.FontSize)px">
-    <ChannelList Tabs="tabs" OnAddNetwork="() => _dialog = Dialog.AddNetwork" OnEditNetwork="Edit" OnInfo="b => ShowInfo(b.Network, b.Name, b.Kind == BufferKind.Channel)" OnBrowse="Browse"
-                 OnPicked="() => _drawer = false" OnSettings="() => _dialog = Dialog.Settings" />
+    <ChannelList Tabs="tabs" OnAddNetwork="() => (_dialog, _drawer) = (Dialog.AddNetwork, false)" OnEditNetwork="Edit" OnInfo="b => ShowInfo(b.Network, b.Name, b.Kind == BufferKind.Channel)" OnBrowse="Browse"
+                 OnPicked="() => _drawer = false" OnSettings="() => (_dialog, _drawer) = (Dialog.Settings, false)" />
     <main>
         @if (Updates.Step is UpdateStep.Ready or UpdateStep.Available && !_updateHidden)
         {
@@ -103,8 +103,7 @@
     {
         case Dialog.AddNetwork: <NetworkDialog OnClose="CloseDialog" /> break;
         case Dialog.EditNetwork: <NetworkDialog Network="_editing" OnClose="CloseDialog" /> break;
-        case Dialog.Settings: <SettingsDialog OnClose="CloseDialog" OnUploads="() => _dialog = Dialog.Uploads" /> break;
-        case Dialog.Uploads: <UploadsDialog OnClose="CloseDialog" /> break;
+        case Dialog.Settings: <SettingsDialog @bind-Page="_page" OnClose="CloseDialog" OnAddNetwork="() => _dialog = Dialog.AddNetwork" OnEditNetwork="EditFromSettings" /> break;
         case Dialog.Switch: <QuickSwitcher OnClose="CloseDialog" /> break;
         case Dialog.Browse:
             <ChannelBrowser @key="_browsing" Network="_browsing!" Touch="_touch" OnPick="PickChannel" OnClose="CloseDialog" />
@@ -118,12 +117,13 @@
 </div>
 
 @code {
-    private enum Dialog { None, AddNetwork, EditNetwork, Settings, Switch, Search, Info, Browse, Uploads }
+    private enum Dialog { None, AddNetwork, EditNetwork, Settings, Switch, Search, Info, Browse }
     private static readonly TimeSpan RefreshDelay = TimeSpan.FromMilliseconds(40);
 
     private ChatView? _chat;
     private Composer? _composer;
-    private Dialog _dialog;
+    private Dialog _dialog, _next;
+    private SettingsPage _page;
     private ChatNetwork? _editing, _browsing;
     private (ChatNetwork Network, string Name, bool IsChannel) _info;
     private ChatBuffer? _lastActive;
@@ -288,7 +288,14 @@
         Chat.Activate(result.Buffer);
     }
 
-    private void CloseDialog() => _dialog = Dialog.None;
+    /// <summary>Wer aus den Einstellungen kommt, landet danach wieder dort.</summary>
+    private void EditFromSettings(ChatNetwork network)
+    {
+        Edit(network);
+        _next = Dialog.Settings;
+    }
+
+    private void CloseDialog() => (_dialog, _next) = (_next, Dialog.None);
 
     public void Dispose()
     {

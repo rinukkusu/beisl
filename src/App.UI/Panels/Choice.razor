@@ -1,0 +1,21 @@
+@* Eins von wenigen, alle auf einen Blick: nebeneinander als Umschalter oder mit Class="rows" untereinander *@
+@typeparam T
+<div class="choice @Class" role="radiogroup" aria-label="@Label">
+    @foreach (var (value, text, note) in Options)
+    {
+        <label>
+            <input type="radio" name="@_name" checked="@(EqualityComparer<T>.Default.Equals(value, Value))" @onchange="() => ValueChanged.InvokeAsync(value)" />
+            <span>@text @if (note is not null) { <small>@note</small> }</span>
+        </label>
+    }
+</div>
+
+@code {
+    private readonly string _name = Guid.NewGuid().ToString("N");
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<(T Value, string Text, string? Note)> Options { get; set; } = [];
+    [Parameter, EditorRequired] public T Value { get; set; } = default!;
+    [Parameter] public EventCallback<T> ValueChanged { get; set; }
+    [Parameter] public string Class { get; set; } = "";
+}

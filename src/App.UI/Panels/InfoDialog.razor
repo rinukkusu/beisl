@@ -78,14 +78,13 @@
     {
         <p class="note">@Service antwortet nicht. Nicht jedes Netz hat so einen Dienst.</p>
     }
-    <div class="actions">
-        @if (!IsChannel && Network.Session?.IsMe(Name) != true)
-        {
+    @if (!IsChannel && Network.Session?.IsMe(Name) != true)
+    {
+        <div class="actions">
             @if (CanMention) { <button @onclick="() => OnMention.InvokeAsync(Name)">Erwähnen</button> }
-            <button @onclick="() => OnOpen.InvokeAsync(Name)">Anschreiben</button>
-        }
-        <button class="primary" data-focus @onclick="OnClose">Schließen</button>
-    </div>
+            <button class="primary" @onclick="() => OnOpen.InvokeAsync(Name)">Anschreiben</button>
+        </div>
+    }
 </Modal>
 
 @code {

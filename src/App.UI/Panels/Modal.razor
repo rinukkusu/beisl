@@ -2,7 +2,10 @@
 <dialog class="modal @Class" @ref="_dialog" @onclose="OnClose" aria-label="@Title">
     @if (Title is not null)
     {
-        <h2>@Title</h2>
+        <div class="head">
+            <h2>@Title</h2>
+            <button type="button" class="icon" aria-label="Schließen" title="Schließen (Esc)" @onclick="OnClose"><Icon Name="close" /></button>
+        </div>
     }
     @ChildContent
 </dialog>

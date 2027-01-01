@@ -1,17 +1,17 @@
 @inject ChatService Chat
 <Modal Class="palette" OnClose="OnClose">
-    <input data-focus value="@_text" @oninput="e => Filter((string)e.Value!)" @onkeydown="OnKey" placeholder="Wohin?" aria-label="Channel oder Person" spellcheck="false" />
+    <input data-focus value="@_text" @oninput="e => Filter((string)e.Value!)" @onkeydown="OnKey" placeholder="Channel oder Person" aria-label="Channel oder Person" spellcheck="false" />
     <div class="results" role="listbox">
         @for (var i = 0; i < _found.Count; i++)
         {
             var (buffer, index) = (_found[i], i);
             <button role="option" aria-selected="@(index == _index ? "true" : "false")" class="@(index == _index ? "selected" : "")" @key="buffer.Id" @onclick="() => OpenAsync(buffer)">
-                <span class="grow">@(buffer.Kind == BufferKind.Server ? buffer.Network.Name : buffer.Name)</span>
+                <span>@(buffer.Kind == BufferKind.Server ? buffer.Network.Name : buffer.Name)</span>
+                <small class="grow">@(buffer.Kind == BufferKind.Server ? "Server" : buffer.Network.Name)</small>
                 @if (buffer.Unread > 0)
                 {
-                    <span class="badge @(buffer.Highlights > 0 ? "mention" : "")">@buffer.Unread</span>
+                    <span class="badge @(buffer.Highlights > 0 || buffer.Kind == BufferKind.Query ? "mention" : "")">@buffer.Unread</span>
                 }
-                <small>@buffer.Network.Name</small>
             </button>
         }
         @if (_found.Count == 0)

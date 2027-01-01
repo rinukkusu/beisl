@@ -1,0 +1,19 @@
+@* Eine Zeile der Einstellungen: links worum es geht, rechts das Bedienelement *@
+@if (Group)
+{
+    <div class="setting">@What @ChildContent</div>
+}
+else
+{
+    <label class="setting">@What @ChildContent</label>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Note { get; set; }
+    /// <summary>Für alles, was nicht genau ein Eingabefeld ist.</summary>
+    [Parameter] public bool Group { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private RenderFragment What => @<span class="what">@Title @if (Note is not null) { <small>@Note</small> }</span>;
+}

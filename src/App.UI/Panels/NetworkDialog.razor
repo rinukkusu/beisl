@@ -3,34 +3,38 @@
     <form @onsubmit="SaveAsync">
         @if (Network is null)
         {
-            <div class="presets">
+            <div class="presets" role="group" aria-label="Vorlagen">
                 @foreach (var preset in Presets)
                 {
-                    <button type="button" class="@(_host == preset.Host && _name == preset.Name ? "active" : "")" @onclick="() => Use(preset)">@preset.Name</button>
+                    <button type="button" aria-pressed="@(_host == preset.Host && _name == preset.Name ? "true" : "false")" @onclick="() => Use(preset)">@preset.Name</button>
                 }
             </div>
         }
-        <label>Name <input @bind="_name" required placeholder="z. B. Libera.Chat" /></label>
-        <div class="row-fields">
-            <label class="grow">Server <input @bind="_host" required placeholder="irc.example.org" spellcheck="false" /></label>
-            <label>Port <input type="number" min="1" max="65535" @bind="_port" class="short" /></label>
+        <div class="fields">
+            <label class="wide">Server <input @bind="_host" required placeholder="irc.example.org" spellcheck="false" autocapitalize="off" /></label>
+            <label>Port <input type="number" min="1" max="65535" @bind="_port" /></label>
+            <label class="half">Name in der Liste <input @bind="_name" required placeholder="z. B. Libera.Chat" /></label>
+            <label class="half">Dein Nick <input @bind="_nick" required spellcheck="false" autocapitalize="off" pattern="[^\s@@!:#,*?]+" title="Ohne Leerzeichen und Sonderzeichen wie # oder @@" /></label>
+            @if (Network is null)
+            {
+                <label class="full">Gleich beitreten <input @bind="_channels" placeholder="#linux, #kde" spellcheck="false" autocapitalize="off" /></label>
+            }
         </div>
-        <label class="check"><input type="checkbox" checked="@_tls" @onchange="e => SetTls((bool)e.Value!)" /> Verschlüsselt (TLS)</label>
-        <label>Nick <input @bind="_nick" required spellcheck="false" pattern="[^\s@@!:#,*?]+" title="Ohne Leerzeichen und Sonderzeichen wie # oder @@" /></label>
-        @if (Network is null)
-        {
-            <label>Channels <input @bind="_channels" placeholder="#linux, #kde" spellcheck="false" /></label>
-        }
-        <fieldset>
-            <legend>Anmeldung (optional)</legend>
-            <label>Konto <input @bind="_saslUser" placeholder="wie der Nick, ZNC: benutzer/netzwerk" autocomplete="off" spellcheck="false" /></label>
-            <label>Passwort <input type="password" @bind="_password" autocomplete="new-password" placeholder="@(_hasPassword ? "gespeichert, leer lassen zum Behalten" : "")" /></label>
+        <h3>Anmeldung <small>nur mit registriertem Nick oder Bouncer</small></h3>
+        <div class="fields">
+            <label class="half">Konto <input @bind="_saslUser" placeholder="wie der Nick" title="Bei ZNC: benutzer/netzwerk" autocomplete="off" spellcheck="false" autocapitalize="off" /></label>
+            <label class="half">Passwort <input type="password" @bind="_password" autocomplete="new-password" placeholder="@(_hasPassword ? "gespeichert" : "")" /></label>
+            <p class="note full">Bei ZNC ist das Konto <b>benutzer/netzwerk</b>.@(_hasPassword ? " Ein leeres Passwort lässt das gespeicherte, wie es ist." : "")</p>
             @if (_hasPassword)
             {
-                <label class="check"><input type="checkbox" @bind="_removePassword" /> Gespeichertes Passwort löschen</label>
+                <label class="check full"><input type="checkbox" @bind="_removePassword" /> Gespeichertes Passwort löschen</label>
             }
-        </fieldset>
-        <label class="check"><input type="checkbox" @bind="_autoConnect" /> Beim Start verbinden</label>
+        </div>
+        <h3>Verbindung</h3>
+        <div class="group">
+            <Setting Title="Verschlüsselt (TLS)"><input type="checkbox" role="switch" class="switch" checked="@_tls" @onchange="e => SetTls((bool)e.Value!)" /></Setting>
+            <Setting Title="Beim Start verbinden"><input type="checkbox" role="switch" class="switch" @bind="_autoConnect" /></Setting>
+        </div>
         @if (_confirmDelete)
         {
             <p class="warning">Netzwerk mit allen Channels und dem gesamten Verlauf löschen?</p>
