@@ -29,6 +29,7 @@ public partial class MainWindow : Window
 #endif
         services.AddSingleton(_chat);
         services.AddSingleton<LinkPreviews>();
+        services.AddSingleton<FileUploads>();
         services.AddSingleton<Updater>();
         services.AddSingleton<IDesktop>(_desktop);
         WebView.Services = services.BuildServiceProvider();

@@ -1,0 +1,145 @@
+@implements IDisposable
+@inject ChatService Chat
+@foreach (var upload in _uploads.Where(u => u.Buffer == Buffer))
+{
+    <div class="hint upload" role="@(upload.Error is null ? "status" : "alert")" @key="upload">
+        @switch (upload.State)
+        {
+            case State.Asking:
+                <span>@upload.Title auf @upload.Host.Name hochladen? Jeder mit dem Link kann das sehen.</span>
+                <button @onclick="() => StartAsync(upload)">Hochladen</button>
+                <button @onclick="() => Close(upload)">Abbrechen</button>
+                break;
+            case State.Running:
+                <span>@upload.Title: lädt hoch … @upload.Progress.ToString("0 %")</span>
+                <button @onclick="() => Close(upload)">Abbrechen</button>
+                break;
+            case State.Done:
+                <span>@upload.Title: hochgeladen@(upload.Error is null ? "" : $". {upload.Error}")</span>
+                <button disabled="@upload.Deleting" @onclick="() => DeleteAsync(upload)">Wieder löschen</button>
+                <button class="icon" aria-label="Ausblenden" @onclick="() => Close(upload)"><Icon Name="close" /></button>
+                break;
+            default:
+                <span class="warning">@upload.Title: @upload.Error</span>
+                <button class="icon" aria-label="Ausblenden" @onclick="() => Close(upload)"><Icon Name="close" /></button>
+                break;
+        }
+    </div>
+}
+
+@code {
+    public sealed record PickedFile(string Name, long Size, IJSStreamReference Content);
+
+    private enum State { Asking, Running, Done, Failed }
+
+    /// <summary>Mehrere auf einmal gewählte Dateien teilen sich eine Zeile und landen in ihrer Reihenfolge in der Nachricht.</summary>
+    private sealed class Upload(ChatBuffer buffer, IFileHost host, IReadOnlyList<PickedFile> files)
+    {
+        public ChatBuffer Buffer => buffer;
+        public IFileHost Host => host;
+        public IReadOnlyList<PickedFile> Files => files;
+        public string Title { get; } = (files.Count == 1 ? files[0].Name : $"{files.Count} Dateien") + $" ({FileUploads.FormatSize(files.Sum(f => f.Size))})";
+        public CancellationTokenSource Stop { get; } = new();
+        public List<UploadedFile> Uploaded { get; } = [];
+        public State State { get; set; }
+        public double Progress { get; set; }
+        public string? Error { get; set; }
+        public bool Deleting { get; set; }
+    }
+
+    [Parameter, EditorRequired] public ChatBuffer Buffer { get; set; } = null!;
+    /// <summary>Ein Link ist da und gehört in den Entwurf dieses Fensters.</summary>
+    [Parameter] public Func<ChatBuffer, string, Task>? OnUploaded { get; set; }
+    [Parameter] public Func<ChatBuffer, string, Task>? OnDeleted { get; set; }
+
+    private readonly List<Upload> _uploads = [];
+
+    /// <param name="ask">Eingefügt oder hineingezogen ist schnell etwas aus Versehen, und der Link ist öffentlich.</param>
+    public Task AddAsync(IFileHost host, IReadOnlyList<PickedFile> files, bool ask)
+    {
+        _uploads.RemoveAll(u => u.Buffer == Buffer && u.State is State.Done or State.Failed);
+        var upload = new Upload(Buffer, host, files);
+        _uploads.Add(upload);
+        StateHasChanged();
+        return ask ? Task.CompletedTask : StartAsync(upload);
+    }
+
+    /// <summary>Nach dem Senden gibt es nichts mehr zurückzunehmen.</summary>
+    public void OnSent()
+    {
+        _uploads.RemoveAll(u => u.Buffer == Buffer && u.State == State.Done);
+        StateHasChanged();
+    }
+
+    private async Task StartAsync(Upload upload)
+    {
+        upload.State = State.Running;
+        StateHasChanged();
+        long total = Math.Max(1, upload.Files.Sum(f => f.Size)), before = 0;
+        var cancel = upload.Stop.Token;
+        try
+        {
+            foreach (var file in upload.Files)
+            {
+                var (offset, size) = (before, file.Size);
+                var done = await FileUploads.UploadAsync(upload.Host, file.Name, size, async c => await file.Content.OpenReadStreamAsync(size, c),
+                    part => Report(upload, (offset + part * size) / total), cancel);
+                upload.Uploaded.Add(done);
+                before += size;
+                if (OnUploaded is not null) await OnUploaded(upload.Buffer, done.Url);
+            }
+            upload.State = State.Done;
+        }
+        catch (UploadException e) { (upload.State, upload.Error) = (State.Failed, e.Message); }
+        catch (JSException) { (upload.State, upload.Error) = (State.Failed, "Die Datei lässt sich nicht lesen"); }
+        catch (OperationCanceledException) { }
+        await ReleaseAsync(upload);
+        StateHasChanged();
+    }
+
+    private void Report(Upload upload, double progress)
+    {
+        if (progress - upload.Progress < 0.01 && progress < 1) return;
+        upload.Progress = progress;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task DeleteAsync(Upload upload)
+    {
+        (upload.Deleting, upload.Error) = (true, null);
+        try
+        {
+            foreach (var file in upload.Uploaded.ToList())
+            {
+                await FileUploads.DeleteAsync(upload.Host, file, upload.Stop.Token);
+                upload.Uploaded.Remove(file);
+                if (OnDeleted is not null) await OnDeleted(upload.Buffer, file.Url);
+            }
+            _uploads.Remove(upload);
+        }
+        catch (UploadException e) { (upload.Deleting, upload.Error) = (false, e.Message); }
+        catch (OperationCanceledException) { }
+        StateHasChanged();
+    }
+
+    private async Task Close(Upload upload)
+    {
+        _uploads.Remove(upload);
+        upload.Stop.Cancel();
+        if (upload.State == State.Asking) await ReleaseAsync(upload);
+    }
+
+    private static async Task ReleaseAsync(Upload upload)
+    {
+        foreach (var file in upload.Files)
+        {
+            try { await file.Content.DisposeAsync(); }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or OperationCanceledException) { }
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var upload in _uploads) upload.Stop.Cancel();
+    }
+}

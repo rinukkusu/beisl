@@ -20,5 +20,7 @@ public sealed record AppSettings
     public bool LinkPreviews { get; init; }
     /// <summary>Nur auf dem Handy: auch ohne sichtbare App verbunden bleiben.</summary>
     public bool StayConnected { get; init; } = true;
+    /// <summary>Name des Anbieters für Dateien, leer schaltet das Hochladen ab.</summary>
+    public string FileHost { get; init; } = "ohw.tf";
     public bool AutoUpdate { get; init; } = true;
 }

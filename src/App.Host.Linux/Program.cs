@@ -26,7 +26,7 @@ using (var database = new ChatDatabase(Path.Combine(folder, "chat.db")))
     var chat = new ChatService(database, new LibsecretStore(folder));
     var builder = PhotinoBlazorAppBuilder.CreateDefault(args);
     builder.RootComponents.Add<Shell>("#app");
-    builder.Services.AddSingleton(chat).AddSingleton<LinkPreviews>().AddSingleton<Updater>()
+    builder.Services.AddSingleton(chat).AddSingleton<LinkPreviews>().AddSingleton<FileUploads>().AddSingleton<Updater>()
         .AddSingleton<IDesktop>(services => new LinuxDesktop(services.GetRequiredService<PhotinoWindow>(), chat));
 
     var app = builder.Build();

@@ -190,6 +190,10 @@ time { color: var(--muted); font-size: 11px; line-height: 21px; text-align: cent
 .hint { display: flex; align-items: center; gap: 8px; padding: 4px 2px 8px; font-size: 13px; color: var(--muted); }
 .hint.reply span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hint.error { color: var(--danger); }
+.hint.upload span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hint.upload .warning { color: var(--danger); }
+.entry .attach { display: inline-flex; align-self: flex-end; height: 38px; align-items: center; }
+.entry.dropping textarea { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--raised)); }
 
 .modal { width: min(520px, calc(100vw - 40px)); max-height: calc(100vh - 40px); padding: 20px 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); font-size: 14px; box-shadow: 0 18px 60px #0007; }
 .modal::backdrop { background: #0008; }

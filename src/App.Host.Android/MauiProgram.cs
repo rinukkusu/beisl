@@ -19,6 +19,7 @@ public static class MauiProgram
             .AddSingleton<ISecretStore, KeystoreSecretStore>()
             .AddSingleton(services => new ChatService(services.GetRequiredService<ChatDatabase>(), services.GetRequiredService<ISecretStore>(), new() { FontSize = 16 }))
             .AddSingleton<LinkPreviews>()
+            .AddSingleton<FileUploads>()
             .AddSingleton(_ => new Updater(ApkUpdates.Create()))
             .AddSingleton<AndroidDevice>()
             .AddSingleton<IDesktop>(services => services.GetRequiredService<AndroidDevice>());

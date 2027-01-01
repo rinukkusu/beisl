@@ -70,11 +70,63 @@ export function attach(input, entry, dotnet) {
     entry.addEventListener('click', event => {
         const key = event.target.closest('button')?.dataset.key;
         if (key === 'send') submit();
+        else if (key === 'attach') picker().click();
         else if (key === 'complete' && input.value) complete(false);
+    });
+
+    // ---- Dateien: Knopf, Einfügen, Hineinziehen ----
+    const page = new AbortController(); // gilt für die Ereignisse der ganzen Seite
+    const picker = () => entry.querySelector('input[type=file]'); // fehlt, wo nichts hochgeladen werden kann
+
+    function addFiles(files, ask) {
+        if (files.length === 0 || !picker()) return;
+        dotnet.invokeMethodAsync('AddFiles', [...files].map(file => ({ name: file.name, size: file.size, content: DotNet.createJSStreamReference(file) })), ask);
+    }
+
+    entry.addEventListener('change', event => {
+        if (event.target !== picker()) return;
+        addFiles(event.target.files, false);
+        event.target.value = ''; // sonst meldet sich dieselbe Datei kein zweites Mal
+    });
+    input.addEventListener('paste', event => {
+        // Office legt zum Text auch ein Bild davon ab, gemeint ist der Text.
+        if (event.clipboardData.files.length === 0 || event.clipboardData.getData('text/plain') || !picker()) return;
+        event.preventDefault();
+        addFiles(event.clipboardData.files, true);
+    });
+    // Ohne das würde die Datei statt der App angezeigt, darum auch dort abfangen, wo sie niemand annimmt.
+    const drag = (type, act) => document.addEventListener(type, event => {
+        if (!event.dataTransfer?.types.includes('Files')) return;
+        event.preventDefault();
+        const welcome = picker() && !document.querySelector('dialog[open]');
+        event.dataTransfer.dropEffect = welcome ? 'copy' : 'none';
+        act(event, welcome);
+    }, { signal: page.signal });
+    drag('dragover', (_, welcome) => entry.classList.toggle('dropping', !!welcome));
+    drag('dragleave', event => { if (!event.relatedTarget) entry.classList.remove('dropping'); });
+    drag('drop', (event, welcome) => {
+        entry.classList.remove('dropping');
+        if (welcome) addFiles(event.dataTransfer.files, true);
     });
 
     return {
         set,
+        detach: () => page.abort(),
+        // Hängt einen Link an, ohne den Nutzer beim Tippen zu stören.
+        append(text) {
+            const end = input.value.length;
+            const atEnd = input.selectionStart === end;
+            input.setRangeText((end === 0 || /\s$/.test(input.value) ? '' : ' ') + text + ' ', end, end, atEnd ? 'end' : 'preserve');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            if (!touch.matches && !document.querySelector('dialog[open]')) input.focus();
+        },
+        remove(text) {
+            const start = input.value.indexOf(text);
+            if (start < 0) return;
+            const end = start + text.length;
+            input.setRangeText('', start, input.value[end] === ' ' ? end + 1 : end, 'preserve');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        },
         insert(text) {
             input.focus();
             replace(input.selectionStart, input.selectionEnd, text);

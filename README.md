@@ -23,6 +23,7 @@ The Windows packages are not signed, so Windows SmartScreen may complain about t
 - ZNC: works too, use `user/network` as the account and add each network on its own. With more than one device set `AutoClearChanBuffer` and `AutoClearQueryBuffer` to `false`, otherwise ZNC only keeps messages while nobody is connected - Beisl skips what it already knows.
 - Info cards for people and channels, with what the server, NickServ and ChanServ know (right click or tap on a nick, click on the channel title)
 - Channel list of a server with filter and sorting, also fine with thousands of channels
+- Send files and pictures: attach, paste or drop them, Beisl uploads them to [ohw.tf](https://ohw.tf) and puts the link into your message. Anyone with the link can open the file, so pasting and dropping asks first. You can turn uploads off in the settings.
 - Replies and reactions, if the server supports them
 - Link previews on click, or automatically (off by default, since the linked servers get to see your IP)
 - Themes: system, light, dark, midnight, Breeze, Nord, Solarized Light
@@ -60,7 +61,7 @@ Use `src/App.Host.Linux` on Linux. `Irc.IntegrationTests` needs Docker and start
 - `src/Irc.Protocol`: parsing and formatting messages, SASL, server features
 - `src/Irc.Client`: connection to one server, channels, history
 - `src/Irc.Storage`: SQLite database
-- `src/App.Core`: networks, buffers, highlights, commands, link previews, updates - no UI
+- `src/App.Core`: networks, buffers, highlights, commands, link previews, file uploads (`IFileHost`, one class per provider), updates - no UI
 - `src/App.UI`: Razor components, CSS and JavaScript, platform independent
 - `src/App.Host.Windows`: thin WPF host with `BlazorWebView`
 - `src/App.Host.Linux`: thin host with Photino (WebKitGTK)

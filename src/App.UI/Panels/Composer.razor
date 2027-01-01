@@ -1,6 +1,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject ChatService Chat
+@inject FileUploads Uploads
 <div class="composer">
     @if (_reply is not null)
     {
@@ -21,7 +22,13 @@
             <button @onclick="() => _confirm = null">Abbrechen</button>
         </div>
     }
+    <UploadList @ref="_uploads" Buffer="Buffer" OnUploaded="AddLinkAsync" OnDeleted="RemoveLinkAsync" />
     <div class="entry" @ref="_entry">
+        @if (FileHost is { } host)
+        {
+            <button type="button" class="icon attach" data-key="attach" aria-label="Datei hochladen" title="Datei über @host.Name hochladen"><Icon Name="attach" /></button>
+            <input type="file" multiple hidden />
+        }
     <textarea @ref="_input" rows="1" enterkeyhint="send" maxlength="20000" placeholder="@Placeholder" aria-label="@Placeholder" spellcheck="true"
               @oninput="e => Buffer.Draft = e.Value as string ?? string.Empty"></textarea>
         @* Ersatz für Tab und Enter, nur auf Touchgeräten zu sehen *@
@@ -43,6 +50,10 @@
     private string? _error, _confirm;
     private int _confirmLines, _historyIndex = -1;
     private ChatMessage? _reply;
+    private UploadList? _uploads;
+
+    /// <summary>Null, wo es nichts zu verschicken gibt.</summary>
+    private IFileHost? FileHost => Buffer.Kind == BufferKind.Server ? null : Uploads.Find(Chat.Settings.FileHost);
 
     private string Placeholder => Buffer.Kind == BufferKind.Server ? "Befehl, z. B. /join #channel" : "Nachricht an " + Buffer.Name;
 
@@ -83,6 +94,25 @@
         await SendAsync(text);
     }
 
+    [JSInvokable]
+    public void AddFiles(UploadList.PickedFile[] files, bool ask)
+    {
+        if (FileHost is { } host) _ = _uploads!.AddAsync(host, files, ask);
+    }
+
+    // Inzwischen kann ein anderes Fenster offen sein, der Link gehört trotzdem dorthin, wo der Upload begann.
+    private async Task AddLinkAsync(ChatBuffer buffer, string url)
+    {
+        if (buffer == _shown && _view is not null) await _view.InvokeVoidAsync("append", url);
+        else buffer.Draft += (buffer.Draft.Length == 0 || char.IsWhiteSpace(buffer.Draft[^1]) ? "" : " ") + url + " ";
+    }
+
+    private async Task RemoveLinkAsync(ChatBuffer buffer, string url)
+    {
+        if (buffer == _shown && _view is not null) await _view.InvokeVoidAsync("remove", url);
+        else buffer.Draft = buffer.Draft.Replace(url + " ", "").Replace(url, "");
+    }
+
     private async Task SendAsync(string text)
     {
         _confirm = null;
@@ -93,6 +123,7 @@
         {
             _reply = null;
             buffer.Draft = "";
+            _uploads?.OnSent();
             // Befehle wie /join wechseln das Fenster; dort gilt der eigene Entwurf.
             if (_view is not null && Chat.Active == buffer) await _view.InvokeVoidAsync("set", "", true);
             await OnSent.InvokeAsync();
@@ -131,7 +162,11 @@
     {
         try
         {
-            if (_view is not null) await _view.DisposeAsync();
+            if (_view is not null)
+            {
+                await _view.InvokeVoidAsync("detach");
+                await _view.DisposeAsync();
+            }
             if (_module is not null) await _module.DisposeAsync();
         }
         catch (JSDisconnectedException) { }
